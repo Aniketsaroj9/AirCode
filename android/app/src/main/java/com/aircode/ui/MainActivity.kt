@@ -34,6 +34,7 @@ enum class Screen {
 class MainActivity : ComponentActivity() {
 
     private val viewModel: SenderViewModel by viewModels()
+    private val receiverViewModel: ReceiverViewModel by viewModels()
 
     // Screen state
     private var currentScreen = mutableStateOf(Screen.Home)
@@ -111,6 +112,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Screen.Receiver -> {
                         ReceiverScreen(
+                            viewModel = receiverViewModel,
                             onBackClick = {
                                 currentScreen.value = Screen.Home
                             }

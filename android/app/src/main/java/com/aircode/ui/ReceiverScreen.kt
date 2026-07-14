@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,11 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.aircode.core.Chunker
 import com.aircode.core.QrImageAnalyzer
 import java.util.concurrent.Executors
 
@@ -41,10 +43,12 @@ import java.util.concurrent.Executors
  */
 @Composable
 fun ReceiverScreen(
+    viewModel: ReceiverViewModel,
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsState()
 
     // Permission state
     var hasCameraPermission by remember {
@@ -65,12 +69,6 @@ fun ReceiverScreen(
             launcher.launch(Manifest.permission.CAMERA)
         }
     }
-
-    // Scanning state logs
-    var manifestInfo by remember { mutableStateOf("No Manifest Scanned") }
-    var sessionId by remember { mutableStateOf("N/A") }
-    val receivedChunksMap = remember { mutableStateMapOf<Int, String>() }
-    var totalChunksExpected by remember { mutableStateOf(0) }
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
 
@@ -99,7 +97,10 @@ fun ReceiverScreen(
                 color = AirCodeCyan,
                 fontSize = 24.sp,
                 modifier = Modifier
-                    .clickable { onBackClick() }
+                    .clickable { 
+                        viewModel.reset()
+                        onBackClick()
+                    }
                     .padding(end = 16.dp)
             )
             Column {
@@ -117,7 +118,7 @@ fun ReceiverScreen(
             }
         }
 
-        if (hasCameraPermission) {
+        if (hasCameraPermission && uiState !is ReceiverUiState.Success && uiState !is ReceiverUiState.Error) {
             // Viewfinder box container
             Box(
                 modifier = Modifier
@@ -148,13 +149,10 @@ fun ReceiverScreen(
                         cameraProviderFuture.addListener({
                             val cameraProvider = cameraProviderFuture.get()
 
-                            // Preview configuration
                             val preview = Preview.Builder().build().also {
                                 it.setSurfaceProvider(previewView.surfaceProvider)
                             }
 
-                            // Analysis configuration: STRATEGY_KEEP_ONLY_LATEST drops frames
-                            // if analyzer is slow, keeping live preview smooth.
                             val imageAnalysis = ImageAnalysis.Builder()
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .build()
@@ -162,24 +160,7 @@ fun ReceiverScreen(
                             imageAnalysis.setAnalyzer(
                                 cameraExecutor,
                                 QrImageAnalyzer { rawQrText ->
-                                    try {
-                                        // Parse packet headers and apply RS correction
-                                        val chunk = Chunker.parseChunk(rawQrText)
-
-                                        if (chunk.index == 0) {
-                                            // Manifest Frame
-                                            manifestInfo = "Manifest Frame Scanned"
-                                            totalChunksExpected = chunk.total
-                                        }
-
-                                        // Store payload string mapping to its index
-                                        if (!receivedChunksMap.containsKey(chunk.index)) {
-                                            receivedChunksMap[chunk.index] = chunk.payloadStr
-                                            Log.d("AirCodeRx", "Captured chunk ${chunk.index}/${chunk.total}")
-                                        }
-                                    } catch (e: Exception) {
-                                        Log.e("AirCodeRx", "Parse error: ${e.message}")
-                                    }
+                                    viewModel.onChunkCaptured(rawQrText)
                                 }
                             )
 
@@ -202,7 +183,7 @@ fun ReceiverScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Simple overlay text inside viewfinder box
+                // Overlay status text inside viewfinder box
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -210,7 +191,7 @@ fun ReceiverScreen(
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Text(
-                        text = "720p Active Analysis",
+                        text = "Dynamic ROI Analysis Active",
                         color = AirCodeCyan,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -220,8 +201,7 @@ fun ReceiverScreen(
                     )
                 }
             }
-        } else {
-            // Permission missing info
+        } else if (!hasCameraPermission) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,6 +214,73 @@ fun ReceiverScreen(
                     color = Color.White,
                     fontSize = 16.sp
                 )
+            }
+        } else {
+            // Render non-viewfinder success or error states
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AirCodeSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                when (val state = uiState) {
+                    is ReceiverUiState.Reassembling -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = AirCodeCyan)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(text = "Reassembling file bytes...", color = Color.White)
+                        }
+                    }
+                    is ReceiverUiState.Success -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "✓ Success",
+                                color = Color.Green,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "Saved: ${state.fileName}",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Path: Downloads directory",
+                                color = AirCodeTextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    is ReceiverUiState.Error -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Extraction Failed",
+                                color = Color.Red,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = state.message,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    else -> {}
+                }
             }
         }
 
@@ -253,13 +300,24 @@ fun ReceiverScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
+
+                val captured = viewModel.receivedChunksMap.size
+                val total = when (val state = uiState) {
+                    is ReceiverUiState.Scanning -> if (state.totalExpected > 0) "${state.totalExpected}" else "?"
+                    else -> "?"
+                }
+                val filename = when (val state = uiState) {
+                    is ReceiverUiState.Scanning -> state.fileName
+                    else -> "Awaiting Manifest (Chunk 0)..."
+                }
+
                 Text(
-                    text = "Manifest: $manifestInfo",
+                    text = "File Name: $filename",
                     color = Color.White,
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "Captured Chunks: ${receivedChunksMap.size} / ${if (totalChunksExpected > 0) totalChunksExpected else "?"}",
+                    text = "Captured Chunks: $captured / $total",
                     color = Color.White,
                     fontSize = 14.sp
                 )
@@ -275,7 +333,7 @@ fun ReceiverScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 LazyColumn(modifier = Modifier.height(80.dp)) {
-                    val list = receivedChunksMap.keys.sorted()
+                    val list = viewModel.receivedChunksMap.keys.sorted()
                     items(list) { idx ->
                         Text(
                             text = " -> Chunk #$idx captured successfully",
