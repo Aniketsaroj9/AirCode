@@ -8,7 +8,7 @@ This roadmap lays out the development of AirCode, a screen-to-camera offline fil
 
 - [x] **Phase 1: Foundation & Processing** - Implement file reading, magic byte detection, GZip compression/skipping, chunk packetization, and Reed-Solomon encoding. (completed 2026-07-14)
 - [x] **Phase 2: Visual Transmission & Reception** - Implement requestAnimationFrame QR sequence animation, 720p receiver scanning, decoding, RS correction, session tracking, and reassembled file download. (completed 2026-07-14)
-- [ ] **Phase 3: Flow Control & Offline Recovery** - Implement adaptive framerates, ROI region locking, autofocus locking, and the bidirectional offline/online chunk recovery protocol.
+- [x] **Phase 3: Flow Control & Offline Recovery** - Implement adaptive framerates, ROI region locking, autofocus locking, and the bidirectional offline/online chunk recovery protocol. (completed 2026-07-14)
 
 ---
 
@@ -53,8 +53,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 03-01: Implement Region of Interest (ROI) tracking and autofocus lock.
-- [ ] 03-02: Implement online Socket.io and offline visual back-channel recovery protocols.
+- [x] 03-01: Implement Region of Interest (ROI) tracking and autofocus lock.
+- [x] 03-02: Implement online Socket.io and offline visual back-channel recovery protocols.
 
 ---
 
@@ -67,4 +67,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Foundation & Processing | 2/2 | Complete    | 2026-07-14 |
 | 2. Visual Transmission & Reception | 2/2 | Complete    | 2026-07-14 |
-| 3. Flow Control & Offline Recovery | 0/2 | Not started | - |
+| 3. Flow Control & Offline Recovery | 2/2 | Complete    | 2026-07-14 |
