@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         when (val state = uiState) {
                             is SenderUiState.Ready -> {
                                 SenderScreen(
+                                    viewModel = viewModel,
                                     session = state.session,
                                     onBackClick = {
                                         viewModel.reset()

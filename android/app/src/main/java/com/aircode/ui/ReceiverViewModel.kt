@@ -12,12 +12,17 @@ import com.aircode.core.FileReassembler
 import com.aircode.core.ManifestFrame
 import com.aircode.core.StorageHelper
 import com.google.gson.Gson
+import io.socket.client.IO
+import io.socket.client.Socket
+import io.socket.engineio.client.transports.WebSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * UI State representing the Receiver's status.
@@ -35,7 +40,7 @@ sealed class ReceiverUiState {
 }
 
 /**
- * ViewModel for coordinating CameraX scans and reassembling files.
+ * ViewModel for coordinating CameraX scans, reassembling files, and transmitting ack feedback.
  */
 class ReceiverViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -51,10 +56,12 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
     private var expectedHash = ""
     private var fileName = ""
     private var isFinished = false
+    private var sessionId = ""
+
+    private var socket: Socket? = null
 
     /**
      * Triggered by QrImageAnalyzer when a packet is scanned.
-     * Decodes headers, updates reassembly state maps, and auto-completes on last frame.
      */
     fun onChunkCaptured(rawQrText: String) {
         if (isFinished) return
@@ -73,8 +80,10 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
                         isCompressed = manifest.compressed
                         expectedHash = manifest.sha256
                         fileName = manifest.name
+                        sessionId = manifest.session
 
                         Log.d("AirCodeRx", "Manifest loaded: $fileName | Total Chunks: $totalChunksExpected")
+                        initSocket(sessionId) // Start socket connection upon manifest discovery (D-09)
                         updateScanningState()
                     }
                 } else {
@@ -83,9 +92,11 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
                         receivedChunksMap[chunk.index] = chunk.payloadStr
                         Log.d("AirCodeRx", "Captured chunk ${chunk.index} / $totalChunksExpected")
                         updateScanningState()
+                        
+                        // Send feedback update over Socket.io room (D-04)
+                        sendBitmapFeedback()
 
                         // Auto-trigger reassembly when all chunks are ready (D-03)
-                        // Note: totalChunksExpected includes manifest (chunk 0), so data chunks count is total - 1
                         if (totalChunksExpected > 0 && receivedChunksMap.size == totalChunksExpected - 1) {
                             isFinished = true
                             reassembleAndSave()
@@ -105,6 +116,54 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
             totalExpected = totalChunksExpected,
             fileName = fileName
         )
+    }
+
+    /**
+     * Start room socket connection.
+     */
+    private fun initSocket(sessId: String) {
+        try {
+            val opts = IO.Options().apply {
+                transports = arrayOf(WebSocket.NAME)
+            }
+            socket = IO.socket("http://10.0.2.2:5000", opts).apply {
+                on(Socket.EVENT_CONNECT) {
+                    val joinData = JSONObject().put("room", sessId)
+                    emit("join-room", joinData)
+                    Log.d("AirCodeRx", "Socket connected, joined room: $sessId")
+                    sendBitmapFeedback() // Emit initial scan stats
+                }
+                connect()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    /**
+     * Emits the list of missing chunk indexes to the room (D-04).
+     */
+    private fun sendBitmapFeedback() {
+        val s = socket ?: return
+        if (totalChunksExpected <= 1) return
+
+        val missingList = mutableListOf<Int>()
+        for (i in 1 until totalChunksExpected) {
+            if (!receivedChunksMap.containsKey(i)) {
+                missingList.add(i)
+            }
+        }
+
+        try {
+            val feedback = JSONObject().apply {
+                put("room", sessionId)
+                put("missing", JSONArray(missingList))
+                put("total", totalChunksExpected)
+            }
+            s.emit("bitmap-update", feedback)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     /**
@@ -129,6 +188,9 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
 
                 if (savedUri != null) {
                     _uiState.value = ReceiverUiState.Success(fileName, savedUri)
+                    // Emit completed status before close (D-05)
+                    socket?.emit("transfer-completed", JSONObject().put("room", sessionId))
+                    disconnectSocket()
                 } else {
                     _uiState.value = ReceiverUiState.Error("Failed to write file to Downloads storage.")
                 }
@@ -138,16 +200,23 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun disconnectSocket() {
+        socket?.disconnect()
+        socket = null
+    }
+
     /**
      * Resets ViewModel state on back click or start over.
      */
     fun reset() {
+        disconnectSocket()
         receivedChunksMap.clear()
         totalChunksExpected = 0
         isCompressed = false
         expectedHash = ""
         fileName = ""
         isFinished = false
+        sessionId = ""
         _uiState.value = ReceiverUiState.Idle
     }
 }

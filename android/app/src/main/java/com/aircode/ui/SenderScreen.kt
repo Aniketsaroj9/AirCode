@@ -119,22 +119,46 @@ fun MainSelectionScreen(
  */
 @Composable
 fun SenderScreen(
+    viewModel: SenderViewModel,
     session: TransferSession,
     onBackClick: () -> Unit
 ) {
+    val delayMs by viewModel.currentDelayMs.collectAsState()
+    val subsetList by viewModel.activeIndices.collectAsState()
+
     var currentChunkIdx by remember { mutableStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
     var transferDone by remember { mutableStateOf(false) }
+    var subsetPointer by remember { mutableStateOf(0) }
 
-    // Timing loop: 1.5 fps -> 666ms delay
-    LaunchedEffect(isPlaying, currentChunkIdx) {
+    // Timing loop supporting adaptive delays and active subset loops (D-06, D-07)
+    LaunchedEffect(isPlaying, currentChunkIdx, delayMs, subsetList) {
         if (isPlaying && !transferDone) {
-            delay(666L)
-            if (currentChunkIdx < session.totalChunks - 1) {
-                currentChunkIdx++
+            delay(delayMs)
+            
+            if (subsetList.isEmpty()) {
+                // Default full loop
+                if (currentChunkIdx < session.totalChunks - 1) {
+                    currentChunkIdx++
+                } else {
+                    isPlaying = false
+                    transferDone = true
+                }
             } else {
-                isPlaying = false
-                transferDone = true
+                // Flow control subset loop
+                if (subsetPointer < subsetList.size - 1) {
+                    subsetPointer++
+                    val nextIdx = subsetList.getOrNull(subsetPointer)
+                    if (nextIdx != null && nextIdx < session.totalChunks) {
+                        currentChunkIdx = nextIdx
+                    }
+                } else {
+                    subsetPointer = 0
+                    val nextIdx = subsetList.getOrNull(0)
+                    if (nextIdx != null && nextIdx < session.totalChunks) {
+                        currentChunkIdx = nextIdx
+                    }
+                }
             }
         }
     }
@@ -177,8 +201,10 @@ fun SenderScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
+                
+                val fpsStr = "%.1f".format(1000f / delayMs.toFloat())
                 Text(
-                    text = "${session.originalSizeBytes / 1024} KB | Chunks: ${session.totalChunks} | GZIP: ${session.isCompressed}",
+                    text = "${session.originalSizeBytes / 1024} KB | Chunks: ${session.totalChunks} | Speed: ${fpsStr} fps",
                     color = AirCodeTextSecondary,
                     fontSize = 12.sp
                 )
