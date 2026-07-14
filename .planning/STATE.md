@@ -1,3 +1,4 @@
+
 ---
 gsd_state_version: 1.0
 milestone: v1.0
@@ -21,7 +22,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-14)
 
 **Core value:** Offline visual channel file transfer (screen-to-camera) with guaranteed 100% data integrity and zero network dependency.
-**Current focus:** Phase 2: Visual Transmission & Reception
+**Current focus:** Phase 3: Flow Control & Offline Recovery
 
 ## Current Position
 
