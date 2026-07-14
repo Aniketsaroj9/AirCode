@@ -505,145 +505,134 @@ export default function Receiver() {
   };
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg p-6 mx-auto bg-slate-950/40 backdrop-blur-xl rounded-2xl border border-violet-500/20 shadow-[0_0_30px_rgba(255,0,127,0.08)] text-slate-100 relative overflow-hidden">
-      {/* Design accent bar */}
-      <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-transparent via-rose-500 to-cyan-400" />
-
-      <div className="flex items-center justify-between w-full mb-6">
-        <h2 className="text-sm font-extrabold tracking-widest bg-gradient-to-r from-rose-400 via-pink-300 to-cyan-300 bg-clip-text text-transparent text-glow-magenta font-mono uppercase">
-          Receiver Link
-        </h2>
-        <div
-          className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-semibold border font-mono ${
-            socketConnected
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.1)]'
-              : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-          }`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-cyan-400'}`} />
-          {socketConnected ? 'WiFi Room' : 'Offline Mode'}
+    <div className="panel receiver active">
+      {/* Decorative tech texture strip */}
+      <div style={{ height: '60px', overflow: 'hidden', position: 'relative', flexShrink: 0 }}>
+        <img 
+          src="https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=600&q=60&auto=format&fit=crop" 
+          style={{ width: '100%', height: '120px', objectFit: 'cover', objectPosition: 'center', opacity: 0.25, filter: 'hue-rotate(140deg) saturate(1.5) brightness(0.7)' }} 
+          alt=""
+        />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,transparent 0%,rgba(12,16,32,0.95) 100%)' }}></div>
+        <div style={{ position: 'absolute', bottom: '8px', left: '20px', right: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="panel-label"><div className="dot"></div>RECEIVER</div>
+          <div className="panel-badge">RX-01</div>
         </div>
       </div>
 
-      {/* Error Message */}
-      {errorMsg && (
-        <div className="w-full p-3 mb-4 text-xs font-semibold text-rose-400 bg-rose-950/40 border border-rose-900/60 rounded-lg font-mono">
-          {errorMsg}
-        </div>
-      )}
+      <div className="panel-body">
+        {/* Hidden processing canvas */}
+        <canvas ref={canvasRef} className="hidden" />
 
-      {/* Hidden processing canvas */}
-      <canvas ref={canvasRef} className="hidden" />
-
-      {/* Active Camera Viewfinder */}
-      {scannerActive && hasCameraAccess && !completeFile && (
-        <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-slate-800 bg-black shadow-inner mb-6">
+        {/* Camera View Box */}
+        <div className="camera-view">
           <video
             ref={videoRef}
             autoPlay
             playsInline
             muted
-            className="w-full h-full object-cover"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: scannerActive ? 'block' : 'none' }}
           />
-          {/* HUD scan viewfinder overlays */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            {lastQRBoxRef.current ? (
-              <div className="absolute border-2 border-cyan-400/80 bg-cyan-400/5 rounded-md shadow-[0_0_15px_rgba(0,243,255,0.3)] pointer-events-none" 
-                   style={{
-                     left: `${(lastQRBoxRef.current.minX / videoRef.current?.videoWidth) * 100}%`,
-                     top: `${(lastQRBoxRef.current.minY / videoRef.current?.videoHeight) * 100}%`,
-                     width: `${(lastQRBoxRef.current.w / videoRef.current?.videoWidth) * 100}%`,
-                     height: `${(lastQRBoxRef.current.h / videoRef.current?.videoHeight) * 100}%`
-                   }}
-              />
-            ) : (
-              <div className="relative w-44 h-44 border border-cyan-400/30 rounded-xl">
-                {/* Corner reticles */}
-                <div className="absolute -top-1 -left-1 w-4 h-4 border-t-2 border-l-2 border-cyan-400" />
-                <div className="absolute -top-1 -right-1 w-4 h-4 border-t-2 border-r-2 border-cyan-400" />
-                <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-2 border-l-2 border-cyan-400" />
-                <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-2 border-r-2 border-cyan-400" />
-                {/* Pulsing laser scan line */}
-                <div className="absolute left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_8px_rgba(0,243,255,0.8)] animate-bounce top-1/2" />
-              </div>
-            )}
-          </div>
-          <div className="absolute bottom-2 left-2 right-2 py-1 px-3 bg-black/70 rounded-md backdrop-blur-sm text-[9px] text-slate-400 font-mono flex justify-between items-center pointer-events-none">
-            <span>ROI tracking locked</span>
-            <span className="flex items-center gap-1">
-              <span className={`w-1.5 h-1.5 rounded-full ${isFocusLocked ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'}`} />
-              {isFocusLocked ? 'Focus Locked' : 'Autofocus Active'}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Requesting camera permissions loaders */}
-      {requestingCamera && (
-        <div className="flex flex-col items-center justify-center p-12 space-y-3">
-          <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-cyan-400 font-semibold font-mono">Initializing camera feed...</span>
-        </div>
-      )}
-
-      {/* Status Indicators */}
-      {!completeFile && (
-        <div className="w-full text-center text-[10px] font-bold px-4 py-2.5 bg-slate-950/60 border border-slate-800/60 rounded-lg mb-6 text-slate-350 font-mono uppercase tracking-wider">
-          {statusText}
-        </div>
-      )}
-
-      {/* Chunk Progressive Grid visualization */}
-      {meta && !completeFile && chunks.length > 0 && (
-        <div className="w-full space-y-4 mb-6">
-          <div className="flex justify-between items-center text-xs font-semibold font-mono text-slate-400">
-            <span>Sync Ratio: {Math.round((receivedCount / meta.total) * 100)}%</span>
-            <span>
-              {receivedCount} / {meta.total} Packets
-            </span>
-          </div>
-
-          {/* Real-time stats panel */}
-          <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-slate-400 bg-slate-950/60 px-3 py-2.5 rounded-lg border border-slate-800/40 shadow-inner">
-            <span>Rate: <strong className="text-cyan-400">{transferStats.speed} KB/s</strong></span>
-            <span>Elapsed: <strong className="text-slate-300">{transferStats.elapsed}s</strong></span>
-            <span>ETA: <strong className="text-cyan-400">{transferStats.eta}s</strong></span>
-          </div>
           
-          {/* Box Grid Layout */}
-          <div className="grid grid-cols-10 gap-1.5 p-3 bg-slate-950/50 rounded-xl border border-slate-850 max-h-[120px] overflow-y-auto">
-            {chunks.map((chunk, idx) => {
-              let colorClass = 'bg-slate-900/30 border-slate-900 text-slate-650';
-              if (chunk !== null) {
-                colorClass = 'bg-cyan-500/10 border-cyan-400/30 text-cyan-400 shadow-[0_0_10px_rgba(0,243,255,0.05)]';
-              } else if (meta) {
-                colorClass = 'bg-rose-500/5 border-rose-500/20 text-rose-500/40';
-              }
-              return (
-                <div
-                  key={idx}
-                  className={`aspect-square rounded border flex items-center justify-center text-[8px] font-mono font-bold transition duration-300 ${colorClass}`}
-                  title={`Chunk ${idx}`}
-                >
-                  {idx}
-                </div>
-              );
-            })}
-          </div>
+          {/* Idle Camera Overlay */}
+          {!scannerActive && (
+            <div className="camera-overlay" style={{ backgroundImage: `url('https://images.unsplash.com/photo-1487058792275-0ad4aaf24ca7?w=400&q=60&auto=format&fit=crop')`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+              <div style={{ position: 'absolute', inset: 0, background: 'rgba(5,7,15,0.85)' }} />
+              <svg viewBox="0 0 24 24" strokeWidth="1.5" style={{ position: 'relative', zIndex: 1 }}><path d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><circle cx="12" cy="13" r="4"/></svg>
+              <p style={{ position: 'relative', zIndex: 1 }}>CAMERA INACTIVE</p>
+            </div>
+          )}
 
-          {/* Visual Offline Recovery triggers */}
-          {receivedCount < meta.total && (
-            <div className="w-full flex justify-center">
-              <button
-                onClick={() => setShowRequestQR(!showRequestQR)}
-                className="px-4 py-2 text-xs font-semibold font-mono uppercase text-rose-400 bg-rose-950/20 border border-rose-900/30 hover:border-rose-400 rounded-xl transition shadow-[0_0_10px_rgba(255,0,127,0.03)]"
-              >
-                {showRequestQR ? 'Hide Request' : 'Request Recovery QR'}
-              </button>
+          {/* Scanning reticle overlay */}
+          {scannerActive && (
+            <div className="scan-reticle">
+              <div className="reticle-box">
+                <div className="reticle-corner rc-tl"></div>
+                <div className="reticle-corner rc-tr"></div>
+                <div className="reticle-corner rc-bl"></div>
+                <div className="reticle-corner rc-br"></div>
+                <div className="reticle-scan"></div>
+              </div>
             </div>
           )}
         </div>
-      )}
+
+        {/* Stats Grid */}
+        {meta && !completeFile && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div className="stat-row">
+              <span className="stat-label">RECEIVED</span>
+              <span className="stat-val">{receivedCount} CHUNKS</span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">MISSING</span>
+              <span className="stat-val" style={{ color: 'var(--amber)' }}>
+                {meta.total - 1 - receivedCount} CHUNKS
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Chunk Grid Map */}
+        {meta && !completeFile && chunks.length > 0 && (
+          <div className="chunk-grid">
+            {chunks.slice(1).map((chunk, idx) => (
+              <div 
+                key={idx} 
+                className={`chunk-cell ${chunk !== null ? 'received' : ''}`}
+                id={`cell-${idx}`}
+                title={`Chunk ${idx + 1}`}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Progress Track */}
+        {meta && !completeFile && (
+          <div className="progress-track">
+            <div 
+              className="progress-fill" 
+              style={{ width: `${(receivedCount / (meta.total - 1)) * 100}%` }}
+            />
+          </div>
+        )}
+
+        {/* Download Ready Card */}
+        {completeFile && (
+          <div className="download-ready visible">
+            <div className="check">
+              <svg viewBox="0 0 24 24" strokeWidth="2.5"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <h3>Transfer Complete</h3>
+            <p id="dl-info">{completeFile.name} · {completeFile.size} B</p>
+            <button className="btn-download" onClick={() => {
+              const a = document.createElement('a');
+              a.href = downloadUrl;
+              a.download = completeFile.name;
+              a.click();
+            }}>
+              SAVE TO DOWNLOADS
+            </button>
+          </div>
+        )}
+
+        {/* Toggle Activate camera button */}
+        <button 
+          className="btn-receive" 
+          onClick={async () => {
+            if (scannerActive) {
+              stopCamera();
+              setScannerActive(false);
+              return;
+            }
+            startCamera();
+            setScannerActive(true);
+          }}
+          style={scannerActive ? { borderColor: 'rgba(255,51,102,0.4)', color: 'var(--red)' } : {}}
+        >
+          {scannerActive ? '■ STOP RECEIVER' : 'ACTIVATE RECEIVER'}
+        </button>
+      </div>
 
       {/* Request QR Code Modal Overlay */}
       {showRequestQR && meta && (

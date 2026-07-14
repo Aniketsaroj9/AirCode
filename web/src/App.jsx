@@ -3,300 +3,446 @@ import Sender from './components/Sender.jsx';
 import Receiver from './components/Receiver.jsx';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('send');
-  const [booting, setBooting] = useState(true);
-  const [bootLogs, setBootLogs] = useState([]);
-  
-  const canvasRef = useRef(null);
-  const mousePosRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
+  const bgCanvasRef = useRef(null);
+  const tunnelCanvasRef = useRef(null);
 
-  // 1. CLI Preloader Typewriter Simulation
+  // Stats shared state for HUD indicators (D-04)
+  const [throughput, setThroughput] = useState('0.0');
+  const [channelState, setChannelState] = useState('STANDBY');
+  const [statusText, setStatusText] = useState('CHANNEL OPEN');
+  const [statusClass, setStatusClass] = useState('active');
+
+  const [framesTx, setFramesTx] = useState(0);
+  const [bytesTx, setBytesTx] = useState(0);
+  const [elapsedTime, setElapsedTime] = useState('00:00');
+  const [successRate, setSuccessRate] = useState('100%');
+
+  // Three.js and Tunnel State Refs
+  const isTransferringRef = useRef(false);
+  const fpsRef = useRef(2);
+
+  // Register global status hook setters so child panels can write directly to them
   useEffect(() => {
-    const logs = [
-      'AIRCODE BOOT SEQUENCE V1.0.42...',
-      'SYSTEM: Initializing Galois Field arithmetic GF(256)... [OK]',
-      'SYSTEM: Loading Reed-Solomon polynomial locator arrays... [OK]',
-      'SYSTEM: Mounting GZIP binary fflate compressor... [OK]',
-      'SYSTEM: Mapping camera MediaDevices user constraints... [OK]',
-      'SYSTEM: Searching same-WiFi P2P signaling host links... [CONNECTING]',
-      'SYSTEM: Local Socket.io client initialized on port 5000... [ACTIVE]',
-      'SYSTEM: AirCode visual link boot complete. Accessing console...'
-    ];
-
-    let currentLogIdx = 0;
-    const interval = setInterval(() => {
-      if (currentLogIdx < logs.length) {
-        setBootLogs((prev) => [...prev, logs[currentLogIdx]]);
-        currentLogIdx++;
-      } else {
-        clearInterval(interval);
-        // Delay fade-out slightly for readability
-        setTimeout(() => {
-          setBooting(false);
-        }, 800);
-      }
-    }, 200);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // 2. Interactive 3D Particle Network Canvas
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-
-    let animationId;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
-
-    // Track mouse move for slight angular camera drift
-    const handleMouseMove = (e) => {
-      const centerX = window.innerWidth / 2;
-      const centerY = window.innerHeight / 2;
-      mousePosRef.current.targetX = (e.clientX - centerX) * 0.05;
-      mousePosRef.current.targetY = (e.clientY - centerY) * 0.05;
+    window.updateGlobalStats = (stats) => {
+      if (stats.throughput !== undefined) setThroughput(stats.throughput);
+      if (stats.channelState !== undefined) setChannelState(stats.channelState);
+      if (stats.statusText !== undefined) setStatusText(stats.statusText);
+      if (stats.statusClass !== undefined) setStatusClass(stats.statusClass);
+      
+      if (stats.framesTx !== undefined) setFramesTx(stats.framesTx);
+      if (stats.bytesTx !== undefined) setBytesTx(stats.bytesTx);
+      if (stats.elapsedTime !== undefined) setElapsedTime(stats.elapsedTime);
+      if (stats.successRate !== undefined) setSuccessRate(stats.successRate);
     };
 
-    const handleResize = () => {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+    window.setTunnelState = (active, speed) => {
+      isTransferringRef.current = active;
+      fpsRef.current = speed || 2;
     };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('resize', handleResize);
-
-    // Initialize 3D particles
-    const particleCount = 75;
-    const particles = [];
-    for (let i = 0; i < particleCount; i++) {
-      particles.push({
-        x: (Math.random() - 0.5) * 2000,
-        y: (Math.random() - 0.5) * 2000,
-        z: Math.random() * 2000,
-        r: Math.random() * 2 + 1
-      });
-    }
-
-    const speed = 1.5;
-    const maxZ = 2000;
-
-    const render = () => {
-      ctx.fillStyle = '#010104';
-      ctx.fillRect(0, 0, width, height);
-
-      // Damp mouse coordinates
-      mousePosRef.current.x += (mousePosRef.current.targetX - mousePosRef.current.x) * 0.08;
-      mousePosRef.current.y += (mousePosRef.current.targetY - mousePosRef.current.y) * 0.08;
-
-      const projected = [];
-
-      // 3. Update & Draw Particles in 3D projection
-      particles.forEach((p) => {
-        // Move closer on Z axis
-        p.z -= speed;
-        if (p.z <= 0) {
-          p.z = maxZ;
-          p.x = (Math.random() - 0.5) * 2000;
-          p.y = (Math.random() - 0.5) * 2000;
-        }
-
-        // Apply mouse camera offsets
-        const rx = p.x + mousePosRef.current.x;
-        const ry = p.y + mousePosRef.current.y;
-
-        // Perspective division
-        const fov = 400;
-        const scale = fov / (fov + p.z);
-        const sx = width / 2 + rx * scale;
-        const sy = height / 2 + ry * scale;
-
-        if (sx >= 0 && sx <= width && sy >= 0 && sy <= height) {
-          projected.push({ x: sx, y: sy, z: p.z, r: p.r * scale * 2 });
-          
-          // Draw star node
-          const depth = 1 - p.z / maxZ;
-          ctx.beginPath();
-          ctx.arc(sx, sy, p.r * scale * 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(0, 243, 255, ${depth * 0.8})`;
-          ctx.fill();
-        }
-      });
-
-      // 4. Draw constellation network connection links
-      ctx.lineWidth = 0.5;
-      for (let i = 0; i < projected.length; i++) {
-        for (let j = i + 1; j < projected.length; j++) {
-          const dx = projected[i].x - projected[j].x;
-          const dy = projected[i].y - projected[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-
-          if (dist < 110) {
-            const depthI = 1 - projected[i].z / maxZ;
-            const depthJ = 1 - projected[j].z / maxZ;
-            const alpha = (1 - dist / 110) * Math.min(depthI, depthJ) * 0.25;
-
-            ctx.beginPath();
-            ctx.moveTo(projected[i].x, projected[i].y);
-            ctx.lineTo(projected[j].x, projected[j].y);
-            // Blend cyan to violet link gradient
-            const grad = ctx.createLinearGradient(
-              projected[i].x, projected[i].y,
-              projected[j].x, projected[j].y
-            );
-            grad.addColorStop(0, `rgba(0, 243, 255, ${alpha})`);
-            grad.addColorStop(1, `rgba(255, 0, 127, ${alpha})`);
-            ctx.strokeStyle = grad;
-            ctx.stroke();
-          }
-        }
-      }
-
-      animationId = requestAnimationFrame(render);
-    };
-
-    render();
+    window.setTransferState = window.setTunnelState;
 
     return () => {
-      cancelAnimationFrame(animationId);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('resize', handleResize);
+      delete window.updateGlobalStats;
+      delete window.setTunnelState;
+      delete window.setTransferState;
     };
   }, []);
 
-  return (
-    <div className="relative min-h-screen w-full text-slate-100 flex flex-col font-sans overflow-hidden">
-      {/* 3D Constellation background */}
-      <canvas ref={canvasRef} id="star-canvas" />
+  // 1. Three.js Background Tunnel Scene
+  useEffect(() => {
+    const canvas = bgCanvasRef.current;
+    if (!canvas) return;
 
-      {/* CLI preloader boot loader view */}
-      {booting && (
-        <div className="fixed inset-0 z-50 bg-[#020206] flex items-center justify-center font-mono p-6">
-          <div className="max-w-md w-full p-6 border border-indigo-500/20 bg-slate-950/80 backdrop-blur rounded-xl shadow-2xl relative">
-            <div className="absolute top-3 left-3 flex gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 animate-pulse" />
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-            </div>
-            <div className="pt-6 space-y-2 text-xs text-indigo-400 font-bold select-none leading-relaxed">
-              {bootLogs.map((log, idx) => (
-                <div key={idx} className="animate-fadeIn">
-                  <span className="text-cyan-400">&gt; </span>
-                  {log}
-                </div>
-              ))}
-              <div className="w-2 h-4 bg-cyan-400 inline-block animate-pulse ml-1" />
-            </div>
+    let scene, camera, renderer;
+    let ringsGroup = new THREE.Group();
+    let starField;
+    let centralSphere;
+    let animationId;
+
+    try {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.z = 5;
+
+      renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      scene.add(ringsGroup);
+
+      // Create 30 Torus rings moving towards camera (Three.js SPEC)
+      const ringGeom = new THREE.TorusGeometry(2, 0.015, 8, 48);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x7b2fff, transparent: true, opacity: 0.1 });
+
+      for (let i = 0; i < 30; i++) {
+        const ring = new THREE.Mesh(ringGeom, ringMat.clone());
+        ring.position.z = -((i * 1.5) % 45); // distribute
+        ringsGroup.add(ring);
+      }
+
+      // 800 Starfield particles (Three.js SPEC)
+      const starGeom = new THREE.BufferGeometry();
+      const starsCount = 800;
+      const starPositions = new Float32Array(starsCount * 3);
+      const starColors = new Float32Array(starsCount * 3);
+
+      for (let i = 0; i < starsCount; i++) {
+        // Toroidal distribution
+        const theta = Math.random() * Math.PI * 2;
+        const r = 2.5 + Math.random() * 5;
+        starPositions[i * 3] = Math.cos(theta) * r;
+        starPositions[i * 3 + 1] = Math.sin(theta) * r;
+        starPositions[i * 3 + 2] = (Math.random() - 0.5) * 50;
+
+        // Colors in violet and cyan shades
+        if (Math.random() > 0.5) {
+          starColors[i * 3] = 0.48; // violet
+          starColors[i * 3 + 1] = 0.18;
+          starColors[i * 3 + 2] = 1.0;
+        } else {
+          starColors[i * 3] = 0.0; // cyan
+          starColors[i * 3 + 1] = 0.96;
+          starColors[i * 3 + 2] = 1.0;
+        }
+      }
+
+      starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      starGeom.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+
+      const starMat = new THREE.PointsMaterial({
+        size: 0.05,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.8
+      });
+
+      starField = new THREE.Points(starGeom, starMat);
+      scene.add(starField);
+
+      // Central core sphere (Three.js SPEC)
+      const sphereGeom = new THREE.SphereGeometry(0.3, 16, 16);
+      const sphereMat = new THREE.MeshBasicMaterial({ color: 0x7b2fff, transparent: true, opacity: 0.5 });
+      centralSphere = new THREE.Mesh(sphereGeom, sphereMat);
+      scene.add(centralSphere);
+
+      // Handle Resize
+      const handleResize = () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      };
+      window.addEventListener('resize', handleResize);
+
+      // Animation Loop
+      let t = 0;
+      const animate = () => {
+        animationId = requestAnimationFrame(animate);
+        t += 0.01;
+
+        const isTransferring = isTransferringRef.current;
+        const fps = fpsRef.current;
+
+        // Scale speeds based on transfer state
+        const speed = isTransferring ? fps * 0.15 : 0.02;
+        const rotationSpeed = isTransferring ? 0.4 * (fps / 5) : 0.08;
+
+        // Move rings toward camera
+        ringsGroup.children.forEach((ring, idx) => {
+          ring.position.z += speed;
+          // Rotate rings
+          ring.rotation.z += rotationSpeed * 0.01;
+
+          // Fade out as it gets close
+          const distance = 5 - ring.position.z;
+          if (distance <= 0) {
+            ring.position.z = -45;
+          }
+
+          // Sine opacity variation
+          ring.material.opacity = isTransferring 
+            ? (0.2 + 0.2 * Math.sin(t * 5 + idx)) 
+            : 0.08;
+          ring.material.color.setHex(isTransferring ? 0x00f5ff : 0x7b2fff);
+        });
+
+        // Drift star particles closer
+        const positions = starField.geometry.attributes.position.array;
+        for (let i = 0; i < starsCount; i++) {
+          positions[i * 3 + 2] += speed;
+          if (positions[i * 3 + 2] > 5) {
+            positions[i * 3 + 2] = -45;
+          }
+        }
+        starField.geometry.attributes.position.needsUpdate = true;
+        starField.rotation.z += 0.001;
+
+        // Pulse core sphere
+        const pulse = 1.0 + 0.12 * Math.sin(t * (isTransferring ? 12 : 3));
+        centralSphere.scale.set(pulse, pulse, pulse);
+        centralSphere.material.color.setHex(isTransferring ? 0x00f5ff : 0x7b2fff);
+
+        renderer.render(scene, camera);
+      };
+
+      animate();
+
+      return () => {
+        cancelAnimationFrame(animationId);
+        window.removeEventListener('resize', handleResize);
+        renderer.dispose();
+      };
+    } catch (e) {
+      console.warn("Three.js setup skipped:", e);
+    }
+  }, []);
+
+  // 2. 2D Center Tunnel Canvas Animation
+  useEffect(() => {
+    const canvas = tunnelCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2;
+    let t = 0;
+    let animId;
+
+    const draw = () => {
+      animId = requestAnimationFrame(draw);
+      ctx.clearRect(0, 0, W, H);
+
+      const isTransferring = isTransferringRef.current;
+      const fps = fpsRef.current;
+
+      // Concentric background glow
+      const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 130);
+      bg.addColorStop(0, 'rgba(123,47,255,0.08)');
+      bg.addColorStop(0.5, 'rgba(0,245,255,0.04)');
+      bg.addColorStop(1, 'rgba(5,7,15,0)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, 130, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+
+      // concentric ripples (Tunnel Ring SPEC)
+      const ringCount = 8;
+      for (let i = 0; i < ringCount; i++) {
+        const phase = (t * (isTransferring ? fps * 0.15 : 0.2) + i / ringCount) % 1;
+        const r = phase * 120;
+        const alpha = isTransferring ? (1 - phase) * 0.7 : (1 - phase) * 0.2;
+        const color = isTransferring ? `rgba(0,245,255,${alpha})` : `rgba(123,47,255,${alpha})`;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isTransferring ? 1.5 : 0.8;
+        ctx.stroke();
+      }
+
+      // Orbiting particles (Torus Dot SPEC)
+      const dotCount = isTransferring ? 6 : 3;
+      for (let i = 0; i < dotCount; i++) {
+        const angle = (t * (isTransferring ? 1.5 : 0.5)) + (i / dotCount) * Math.PI * 2;
+        const orbitR = 80 + 20 * Math.sin(t * 2 + i);
+        const dx = cx + Math.cos(angle) * orbitR;
+        const dy = cy + Math.sin(angle) * orbitR;
+
+        const dotColor = i % 2 === 0 ? '0,245,255' : '123,47,255';
+        const g = ctx.createRadialGradient(dx, dy, 0, dx, dy, 6);
+        g.addColorStop(0, `rgba(${dotColor},0.9)`);
+        g.addColorStop(1, `rgba(${dotColor},0)`);
+        ctx.beginPath();
+        ctx.arc(dx, dy, 4, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+
+      // Core pulse
+      const coreR = isTransferring ? 14 + 4 * Math.sin(t * 8) : 10;
+      const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+      core.addColorStop(0, isTransferring ? 'rgba(0,245,255,1)' : 'rgba(123,47,255,1)');
+      core.addColorStop(0.5, isTransferring ? 'rgba(0,245,255,0.4)' : 'rgba(123,47,255,0.3)');
+      core.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = core;
+      ctx.fill();
+
+      // 12 flow streams
+      if (isTransferring) {
+        for (let i = 0; i < 12; i++) {
+          const progress = ((t * 0.8 + i / 12) % 1);
+          const angle = (i / 12) * Math.PI * 2 + t * 0.3;
+          const r = progress * 120;
+          const px = cx + Math.cos(angle) * r * 0.3;
+          const py = cy + Math.sin(angle) * r * 0.3 - r * progress;
+          const alpha = (1 - progress) * 0.8;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(0,245,255,${alpha})`;
+          ctx.fill();
+        }
+      }
+
+      t += 0.016;
+    };
+
+    draw();
+
+    return () => {
+      cancelAnimationFrame(animId);
+    };
+  }, []);
+
+  // Arrow flow animation loop helper
+  const [arrowLitIdx, setArrowLitIdx] = useState(-1);
+  useEffect(() => {
+    let timer;
+    const animateArrows = () => {
+      const isTransferring = isTransferringRef.current;
+      if (isTransferring) {
+        setArrowLitIdx((prev) => (prev + 1) % 5);
+      } else {
+        setArrowLitIdx(-1);
+      }
+    };
+
+    timer = setInterval(animateArrows, 120);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Format statistics numbers
+  const formatBytes = (b) => {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(2) + ' MB';
+  };
+
+  return (
+    <div id="app-shell">
+      {/* Background Ambience Layers */}
+      <div id="nebula-bg" />
+      <canvas ref={bgCanvasRef} id="bg-canvas" />
+      <div className="grid-overlay" />
+      <div className="scanline" />
+
+      {/* Header Panel */}
+      <header>
+        <div className="logo-group">
+          <div className="logo-icon">
+            <img 
+              src="https://images.unsplash.com/photo-1518770660439-4636190af475?w=80&q=80&auto=format&fit=crop" 
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35, filter: 'hue-rotate(200deg) saturate(2)' }} 
+              alt=""
+            />
+            <svg viewBox="0 0 24 24" style={{ position: 'relative', zIndex: 1 }}>
+              <path d="M4 4h4v4H4zm12 0h4v4h-4zM4 16h4v4H4zM14 14h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zm-4 4h2v2h-2zm2 0h2v2h-2zm2-4h2v2h-2V14z" />
+            </svg>
+          </div>
+          <div>
+            <div className="logo-text">AirCode</div>
+            <div className="logo-sub">Visual Channel Transfer</div>
           </div>
         </div>
-      )}
-
-      {/* Main Panel View */}
-      {!booting && (
-        <div className="relative z-10 flex flex-col min-h-screen">
-          {/* Header Bar */}
-          <header className="w-full py-5 px-6 border-b border-slate-800/40 bg-slate-950/40 backdrop-blur-md sticky top-0 z-40">
-            <div className="max-w-5xl mx-auto flex items-center justify-between">
-              <div className="flex items-center space-x-3 group">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 to-indigo-600 flex items-center justify-center shadow-[0_0_15px_rgba(255,0,127,0.3)] group-hover:scale-105 transition duration-300">
-                  <svg
-                    className="w-5 h-5 text-white animate-pulse"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
-                    />
-                  </svg>
-                </div>
-                <div>
-                  <h1 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-400 via-violet-300 to-rose-400 bg-clip-text text-transparent text-glow-cyan">
-                    AirCode
-                  </h1>
-                  <p className="text-[10px] text-cyan-400/80 font-bold uppercase tracking-widest">
-                    Offline Visual Sharing
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-2 text-[11px] font-semibold text-cyan-400 bg-cyan-950/20 px-3 py-1.5 rounded-lg border border-cyan-500/25 shadow-[0_0_10px_rgba(0,243,255,0.05)]">
-                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                <span>Visual link initialized</span>
-              </div>
-            </div>
-          </header>
-
-          {/* Main Content Area */}
-          <main className="flex-grow max-w-5xl w-full mx-auto px-4 py-8 flex flex-col items-center">
-            {/* Navigation Tabs Control */}
-            <div className="flex p-1 mb-8 bg-slate-950/60 border border-slate-800/80 rounded-xl max-w-sm w-full shadow-[0_0_15px_rgba(0,0,0,0.4)]">
-              <button
-                onClick={() => setActiveTab('send')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-semibold rounded-lg transition duration-300 ${
-                  activeTab === 'send'
-                    ? 'bg-gradient-to-r from-rose-600 to-indigo-600 text-white shadow-[0_0_10px_rgba(255,0,127,0.2)]'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/40'
-                }`}
-              >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
-                  />
-                </svg>
-                Send File
-              </button>
-              <button
-                onClick={() => setActiveTab('receive')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-semibold rounded-lg transition duration-300 ${
-                  activeTab === 'receive'
-                    ? 'bg-gradient-to-r from-rose-600 to-indigo-600 text-white shadow-[0_0_10px_rgba(255,0,127,0.2)]'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/40'
-                }`}
-              >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"
-                  />
-                </svg>
-                Receive File
-              </button>
-            </div>
-
-            {/* Tab Components Router */}
-            <div className="w-full flex justify-center">
-              {activeTab === 'send' ? <Sender /> : <Receiver />}
-            </div>
-          </main>
-
-          {/* Footer bar */}
-          <footer className="py-6 px-4 border-t border-slate-800/40 text-center text-xs text-slate-500 bg-slate-950/10">
-            <p>© 2026 AirCode. Completely Offline Visual-Channel Data Transfer.</p>
-          </footer>
+        <div className="header-right">
+          <div className="channel-info">
+            PROTOCOL: <span>QR-VISUAL</span><br />
+            CHANNEL: <span>OPTICAL</span>
+          </div>
+          <div className={`status-pill ${statusClass}`}>
+            <div className="status-dot" />
+            <span>{statusText}</span>
+          </div>
         </div>
-      )}
+      </header>
+
+      {/* 3-Column Terminal Panel View */}
+      <main>
+        {/* Left Column: SENDER */}
+        <Sender />
+
+        {/* Center Column: DYNAMIC TUNNEL */}
+        <div className="center-visual">
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyCenter: 'center', pointerEvents: 'none', zIndex: 0 }}>
+            <img 
+              src="https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=400&q=60&auto=format&fit=crop" 
+              style={{ width: '340px', height: '340px', objectFit: 'cover', borderRadius: '50%', opacity: 0.12, filter: 'saturate(2) hue-rotate(220deg)', mixBlendMode: 'screen' }} 
+              alt=""
+            />
+          </div>
+
+          <div className="channel-label" style={{ position: 'relative', zIndex: 1 }}>VISUAL CHANNEL</div>
+          
+          <canvas ref={tunnelCanvasRef} id="tunnel-canvas" width={280} height={280} />
+
+          <div style={{ position: 'relative', zIndex: 1 }}>
+            <div className="channel-bw">{throughput}</div>
+            <div className="channel-bw-sub">KB/S THROUGHPUT</div>
+          </div>
+
+          {/* Device Row Graphic */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '20px', margin: '10px 0', position: 'relative', zIndex: 1 }}>
+            <div style={{ textAlign: 'center' }}>
+              <img 
+                src="https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=60&q=70&auto=format&fit=crop" 
+                style={{ width: '48px', height: '32px', borderRadius: '4px', objectFit: 'cover', border: '1px solid var(--border)', filter: 'hue-rotate(200deg)' }} 
+                alt=""
+              />
+              <div style={{ fontFamily: 'var(--mono)', fontSize: '8px', color: 'var(--muted)', marginTop: '4px' }}>SENDER</div>
+            </div>
+            
+            <div className="transfer-arrows">
+              <span>TX</span>
+              <div className="arrow-flow">
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <span key={idx} className={`arr ${arrowLitIdx === idx ? 'lit' : ''}`}>&gt;</span>
+                ))}
+              </div>
+              <span>RX</span>
+            </div>
+
+            <div style={{ textAlign: 'center' }}>
+              <img 
+                src="https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=60&q=70&auto=format&fit=crop" 
+                style={{ width: '48px', height: '32px', borderRadius: '4px', objectFit: 'cover', border: '1px solid var(--border)', filter: 'hue-rotate(120deg)' }} 
+                alt=""
+              />
+              <div style={{ fontFamily: 'var(--mono)', fontSize: '8px', color: 'var(--muted)', marginTop: '4px' }}>RECEIVER</div>
+            </div>
+          </div>
+
+          <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--cyan)', textShadow: '0 0 10px rgba(0,245,255,0.3)', position: 'relative', zIndex: 1 }}>
+            {channelState}
+          </div>
+        </div>
+
+        {/* Right Column: RECEIVER */}
+        <Receiver />
+      </main>
+
+      {/* Footer bar */}
+      <footer>
+        <div className="footer-left">
+          © 2026 AirCode. Completely Offline Visual-Channel Data Transfer.
+        </div>
+        <div className="footer-right">
+          <div className="footer-stat">
+            <span className="footer-stat-val">{framesTx}</span>
+            <span className="footer-stat-key">FRAMES TX</span>
+          </div>
+          <div className="footer-stat">
+            <span className="footer-stat-val">{formatBytes(bytesTx)}</span>
+            <span className="footer-stat-key">DATA TX</span>
+          </div>
+          <div className="footer-stat">
+            <span className="footer-stat-val">{elapsedTime}</span>
+            <span className="footer-stat-key">ELAPSED</span>
+          </div>
+          <div className="footer-stat">
+            <span className="footer-stat-val">{successRate}</span>
+            <span className="footer-stat-key">SUCCESS RATE</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

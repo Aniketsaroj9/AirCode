@@ -374,219 +374,150 @@ export default function Sender() {
     });
   };
 
-  return (
-    <div className="flex flex-col items-center w-full max-w-lg p-6 mx-auto bg-slate-950/40 backdrop-blur-xl rounded-2xl border border-violet-500/20 shadow-[0_0_30px_rgba(255,0,127,0.08)] text-slate-100 relative overflow-hidden">
-      {/* Design accent bar */}
-      <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-transparent via-rose-500 to-cyan-400" />
+  // Register global HUD statistics updates
+  useEffect(() => {
+    if (window.updateGlobalStats) {
+      const bytesSent = chunks.slice(0, currentIndex).reduce((acc, curr) => acc + curr.length, 0);
+      window.updateGlobalStats({
+        framesTx: currentIndex,
+        bytesTx: bytesSent,
+        channelState: isPlaying ? 'TRANSMITTING' : (file ? 'READY' : 'STANDBY'),
+        statusText: isPlaying ? 'TRANSMITTING' : 'CHANNEL OPEN',
+        statusClass: isPlaying ? 'transferring' : 'active'
+      });
+    }
+    if (window.setTunnelState) {
+      window.setTunnelState(isPlaying, fps);
+    }
+  }, [isPlaying, currentIndex, fps, file, chunks]);
 
-      <div className="flex items-center justify-between w-full mb-6">
-        <h2 className="text-sm font-extrabold tracking-widest bg-gradient-to-r from-rose-400 via-pink-300 to-cyan-300 bg-clip-text text-transparent text-glow-magenta font-mono uppercase">
-          Transmission Link
-        </h2>
-        {file && (
-          <div
-            className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-semibold border font-mono ${
-              socketConnected
-                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.1)]'
-                : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-cyan-400'}`} />
-            {socketConnected ? 'WiFi Room' : 'Offline Mode'}
-          </div>
-        )}
+  return (
+    <div className="panel sender active">
+      {/* Decorative tech texture strip */}
+      <div style={{ height: '60px', overflow: 'hidden', position: 'relative', flexShrink: 0 }}>
+        <img 
+          src="https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=60&auto=format&fit=crop" 
+          style={{ width: '100%', height: '120px', objectFit: 'cover', objectPosition: 'center', opacity: 0.25, filter: 'hue-rotate(220deg) saturate(1.5) brightness(0.7)' }} 
+          alt=""
+        />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,transparent 0%,rgba(12,16,32,0.95) 100%)' }}></div>
+        <div style={{ position: 'absolute', bottom: '8px', left: '20px', right: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="panel-label"><div className="dot"></div>TRANSMITTER</div>
+          <div className="panel-badge">TX-01</div>
+        </div>
       </div>
 
-      {/* Upload Zone */}
-      {!file && (
-        <label className="flex flex-col items-center justify-center w-full h-48 px-4 transition bg-slate-950/65 border-2 border-violet-500/20 border-dashed rounded-xl hover:border-cyan-400 hover:bg-slate-950/80 cursor-pointer group">
-          <div className="flex flex-col items-center justify-center pt-5 pb-6">
-            <svg
-              className="w-10 h-10 mb-3 text-violet-400/60 group-hover:text-cyan-400 group-hover:scale-110 transition duration-300"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              viewBox="0 0 24 24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"
-              ></path>
-            </svg>
-            <p className="mb-2 text-xs text-slate-400 font-semibold group-hover:text-slate-200">
-              Select or drop transfer file
-            </p>
-            <p className="text-[10px] text-slate-500 font-mono">Size limit: 500KB</p>
-          </div>
-          <input type="file" className="hidden" onChange={handleFileChange} disabled={ingesting} />
-        </label>
-      )}
-
-      {/* Error Message */}
-      {errorMsg && (
-        <div className="w-full p-3 mb-4 text-xs font-semibold text-rose-400 bg-rose-950/40 border border-rose-900/60 rounded-lg font-mono">
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Processing Loader */}
-      {ingesting && (
-        <div className="flex flex-col items-center justify-center p-6 space-y-2">
-          <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs font-semibold text-cyan-400 font-mono">Partitioning binary packets...</span>
-        </div>
-      )}
-
-      {/* Active Transmission Display */}
-      {file && meta && (
-        <div className="flex flex-col items-center w-full space-y-6">
-          {/* Metadata details */}
-          <div className="w-full p-4 bg-slate-950/60 border border-slate-800/40 rounded-xl space-y-2 text-[11px] font-mono shadow-inner">
-            <div className="flex justify-between items-center">
-              <span className="text-slate-500 font-bold uppercase">Filename:</span>
-              <span className="font-semibold text-slate-200 truncate max-w-[240px]">{meta.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500 font-bold uppercase">Capacity:</span>
-              <span>
-                {meta.originalSize} Bytes
-                {meta.compressed && (
-                  <span className="text-cyan-400 ml-1">
-                    (GZip: {Math.round((meta.processedSize / meta.originalSize) * 100)}%)
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500 font-bold uppercase">Sequence:</span>
-              <span className="font-semibold text-slate-200">
-                {activeIndices.length < meta.totalChunks ? (
-                  <span className="text-rose-400 font-bold">
-                    Subset: {activeIndices.length} / {meta.totalChunks} Chunks
-                  </span>
-                ) : (
-                  <span>Full: {meta.totalChunks} Chunks</span>
-                )}
-              </span>
-            </div>
-          </div>
-
-          {/* QR Display Canvas */}
-          <div className="relative p-3 bg-white rounded-xl border border-slate-700/80 shadow-[0_0_20px_rgba(0,243,255,0.15)]">
-            <canvas ref={canvasRef} className="w-[300px] h-[300px]" />
-            {!isPlaying && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl backdrop-blur-[2px]">
-                <span className="px-4 py-2 bg-slate-900 border border-rose-500/30 text-rose-400 rounded-lg font-bold text-[10px] font-mono shadow-[0_0_15px_rgba(255,0,127,0.2)]">
-                  PAUSED (Frame {currentIndex})
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Slider and frame counter */}
-          <div className="w-full space-y-3">
-            <div className="flex justify-between items-center text-xs font-semibold font-mono text-slate-400">
-              <span>Speed: {fps} FPS</span>
-              <span className="px-2 py-0.5 bg-rose-950/20 text-rose-400 rounded border border-rose-500/20 font-bold">
-                Frame {currentIndex} / {meta.totalChunks - 1}
-              </span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="15"
-              value={fps}
-              onChange={(e) => setFps(parseInt(e.target.value))}
-              className="w-full accent-rose-500 bg-slate-950 h-1.5 rounded-lg appearance-none cursor-pointer border border-violet-500/10"
+      <div className="panel-body">
+        {/* Drop Zone */}
+        {!file && (
+          <div className="drop-zone" onClick={() => document.getElementById('file-input').click()} style={{ position: 'relative', overflow: 'hidden' }}>
+            <input 
+              type="file" 
+              id="file-input" 
+              accept="*/*" 
+              onChange={handleFileChange} 
+              disabled={ingesting} 
+              style={{ display: 'none' }}
             />
-          </div>
-
-          {/* Narrow Loop Active info */}
-          {activeIndices.length < meta.totalChunks && (
-            <div className="flex flex-col items-center gap-1.5 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl w-full">
-              <span className="text-[10px] font-bold text-rose-400 font-mono text-center uppercase tracking-wider">
-                Loop restricted to {activeIndices.length} missing segments
-              </span>
-              <button
-                onClick={restoreFullLoop}
-                className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[10px] font-extrabold transition shadow shadow-rose-600/10 uppercase tracking-widest font-mono"
-              >
-                Restore Full Loop
-              </button>
+            {/* Background atmosphere */}
+            <img 
+              src="https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=400&q=50&auto=format&fit=crop"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.06, filter: 'hue-rotate(240deg) saturate(2)', pointerEvents: 'none' }} 
+              alt=""
+            />
+            <div className="drop-icon" style={{ position: 'relative', zIndex: 1 }}>
+              <svg viewBox="0 0 24 24" strokeWidth="1.5"><path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
             </div>
-          )}
+            <div className="drop-text" style={{ position: 'relative', zIndex: 1 }}>Drop file to transmit</div>
+            <div className="drop-sub" style={{ position: 'relative', zIndex: 1 }}>MAX SIZE: 500KB · ANY FORMAT</div>
+          </div>
+        )}
 
-          {/* Playback Button Actions */}
-          <div className="flex justify-center items-center gap-2 w-full flex-wrap">
-            <button
-              onClick={handlePrev}
-              className="p-3 transition bg-slate-950/60 border border-violet-500/20 hover:border-cyan-400 rounded-xl text-slate-400 hover:text-cyan-400"
-              title="Previous Frame"
-            >
-              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                <path d="M8.445 14.832A1 1 0 0010 14v-2.793l3.555 2.625A1 1 0 0015 13V7a1 1 0 00-1.445-.894L10 8.732V6a1 1 0 00-1.555-.832l-6 4.438a1 1 0 000 1.664l6 4.564z" />
-              </svg>
-            </button>
+        {/* Ingestion Loader */}
+        {ingesting && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '20px' }}>
+            <div style={{ width: '24px', height: '24px', borderRadius: '50%', border: '2px solid var(--violet)', borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite' }} />
+            <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)' }}>INGESTING BINARY PACKETS...</div>
+          </div>
+        )}
 
-            <button
-              onClick={handlePlayPause}
-              className={`cyber-btn flex items-center gap-2 px-5 py-3 text-xs font-bold font-mono uppercase rounded-xl transition duration-300 border ${
-                isPlaying
-                  ? 'bg-rose-600/10 text-rose-400 border-rose-500/30 hover:bg-rose-600/20 shadow-[0_0_15px_rgba(255,0,127,0.1)]'
-                  : 'bg-cyan-600/10 text-cyan-400 border-cyan-500/30 hover:bg-cyan-600/20 shadow-[0_0_15px_rgba(0,243,255,0.1)]'
-              }`}
-            >
-              {isPlaying ? (
-                <>
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                  </svg>
-                  Pause
-                </>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                  </svg>
-                  Play
-                </>
-              )}
-            </button>
+        {/* Error Notification */}
+        {errorMsg && (
+          <div style={{ padding: '10px 14px', background: 'rgba(255,51,102,0.1)', border: '1px solid rgba(255,51,102,0.25)', borderRadius: '8px', color: 'var(--red)', fontSize: '11px', fontFamily: 'var(--mono)' }}>
+            {errorMsg}
+          </div>
+        )}
 
-            <button
-              onClick={handleNext}
-              className="p-3 transition bg-slate-950/60 border border-violet-500/20 hover:border-cyan-400 rounded-xl text-slate-400 hover:text-cyan-400"
-              title="Next Frame"
-            >
-              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                <path d="M4.555 5.168A1 1 0 003 6v8a1 1 0 001.555.832L10 11.207V14a1 1 0 001.555.832l6-4.562a1 1 0 000-1.664l-6-4.437A1 1 0 0010 5v2.793L4.555 5.168z" />
-              </svg>
-            </button>
+        {/* File info card */}
+        {file && meta && (
+          <div className="file-card visible">
+            <div className="file-row">
+              <span className="file-key">FILENAME</span>
+              <span className="file-val">{meta.name.length > 20 ? meta.name.slice(0, 17) + '...' : meta.name}</span>
+            </div>
+            <div className="file-row">
+              <span className="file-key">CAPACITY</span>
+              <span className="file-val accent">{meta.originalSize} B</span>
+            </div>
+            <div className="file-row">
+              <span className="file-key">COMPRESSION</span>
+              <span className="file-val green">
+                {meta.compressed ? `GZIP ${Math.round((1 - meta.processedSize / meta.originalSize) * 100)}%` : 'SKIPPED'}
+              </span>
+            </div>
+            <div className="file-row">
+              <span className="file-key">SEQUENCE</span>
+              <span className="file-val">
+                {activeIndices.length < meta.totalChunks 
+                  ? `SUBSET: ${activeIndices.length} / ${meta.totalChunks} CHUNKS` 
+                  : `${meta.totalChunks} CHUNKS`}
+              </span>
+            </div>
+          </div>
+        )}
 
-            <button
-              onClick={handleReset}
-              className="p-3 transition bg-slate-950/60 border border-violet-500/20 hover:border-cyan-400 rounded-xl text-slate-400 hover:text-cyan-400"
-              title="Reset Frame Loop"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 7.89M9 11l3-3 3 3m-3-3v12" />
-              </svg>
-            </button>
+        {/* FPS range control slider */}
+        {file && meta && (
+          <div className="fps-row" style={{ display: 'flex' }}>
+            <span className="fps-label">SPEED</span>
+            <input 
+              type="range" 
+              className="fps-slider" 
+              min="0.5" 
+              max="5" 
+              step="0.5" 
+              value={fps}
+              onChange={(e) => setFps(parseFloat(e.target.value))}
+            />
+            <span className="fps-val">{fps} FPS</span>
+          </div>
+        )}
 
-            <button
-              onClick={startFeedbackCamera}
-              className="px-4 py-3 font-semibold text-xs font-mono uppercase text-cyan-400 bg-cyan-950/20 border border-cyan-500/30 hover:border-cyan-400 rounded-xl transition flex items-center gap-1.5 shadow-[0_0_15px_rgba(0,243,255,0.05)]"
-            >
-              <svg className="w-4 h-4 animate-pulse" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-              </svg>
-              Feedback Scan
-            </button>
+        {/* QR Display Stage */}
+        {file && meta && (
+          <div className="qr-stage visible">
+            <div className="qr-frame">
+              <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+              <div className="qr-scan-line"></div>
+              <div className="qr-corners"></div>
+            </div>
+            <div className="frame-counter">
+              FRAME <span>{currentIndex + 1}</span> / <span>{meta.totalChunks}</span>
+            </div>
+            <div className="progress-track" style={{ width: '200px' }}>
+              <div 
+                className="progress-fill" 
+                style={{ width: `${((currentIndex + 1) / meta.totalChunks) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
 
-            <button
+        {/* Bottom Playback & Eject Buttons */}
+        {file && (
+          <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
+            <button 
+              className="btn-secondary" 
               onClick={() => {
                 setFile(null);
                 setChunks([]);
@@ -597,13 +528,29 @@ export default function Sender() {
                   socketRef.current = null;
                 }
               }}
-              className="px-4 py-3 font-semibold text-xs font-mono uppercase text-rose-400 bg-rose-950/10 border border-rose-900/30 rounded-xl transition hover:bg-rose-950/30 hover:text-rose-350"
             >
-              Eject
+              EJECT
+            </button>
+            <button 
+              className="btn-transmit" 
+              onClick={handlePlayPause}
+            >
+              {isPlaying ? (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                  PAUSE
+                </>
+              ) : (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                  INITIATE TRANSMIT
+                </>
+              )}
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
 
       {/* Visual Feedback scanner overlay modal */}
       {showFeedbackScanner && (
