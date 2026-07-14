@@ -18,7 +18,7 @@
 
 - [ ] **Phase 4: Android App: Foundation & Ingestion**
 - [x] **Phase 5: Android App: Visual Link (Transmission & Scanning)** (completed 2026-07-14)
-- [ ] **Phase 6: Android App: Advanced Flow & Reassembly**
+- [x] **Phase 6: Android App: Advanced Flow & Reassembly** (completed 2026-07-14)
 - [ ] **Phase 7: Backend Server Integration**
 - [ ] **Phase 8: Python Optimization Microservice**
 
@@ -83,6 +83,6 @@
 | 3. Flow Control & Offline Recovery | v1.0 | 2/2 | Complete | 2026-07-14 |
 | 4. Android App: Foundation & Ingestion | v2.0 | 0/2 | Planned    |  |
 | 5. Android App: Visual Link | v2.0 | 2/2 | Complete   | 2026-07-14 |
-| 6. Android App: Advanced Flow & Reassembly | v2.0 | 0/2 | Not started | - |
+| 6. Android App: Advanced Flow & Reassembly | v2.0 | 2/2 | Complete   | 2026-07-14 |
 | 7. Backend Server Integration | v2.0 | 0/2 | Not started | - |
 | 8. Python Optimization Microservice | v2.0 | 0/1 | Not started | - |
