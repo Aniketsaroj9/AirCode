@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -123,11 +124,11 @@ fun ReceiverScreen(
         }
 
         if (hasCameraPermission && uiState !is ReceiverUiState.Success && uiState !is ReceiverUiState.Error) {
-            // Viewfinder box container
+            // Viewfinder box container (reduced height to fit screen bounds without scrolling)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .height(250.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .border(2.dp, AirCodeCyan, RoundedCornerShape(16.dp))
             ) {
@@ -330,17 +331,17 @@ fun ReceiverScreen(
                     fontSize = 14.sp
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                // Scrollable Captured Chunk Logs
+                // Scrollable Captured Chunk Logs (reduced height for viewport fit)
                 Text(
                     text = "Scanned index logs:",
                     color = AirCodeTextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                LazyColumn(modifier = Modifier.height(80.dp)) {
+                Spacer(modifier = Modifier.height(2.dp))
+                LazyColumn(modifier = Modifier.height(50.dp)) {
                     val list = viewModel.receivedChunksMap.keys.sorted()
                     items(list) { idx ->
                         Text(
@@ -353,40 +354,62 @@ fun ReceiverScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
+        // Premium Sci-Fi Holographic Action Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Start / Pause Scanner (Cyan Accent)
-            Button(
-                onClick = { isScanningActive = !isScanningActive },
-                colors = ButtonDefaults.buttonColors(containerColor = if (isScanningActive) AirCodeRed else AirCodeCyan),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.padding(horizontal = 6.dp)
+            val startGradient = if (isScanningActive) {
+                Brush.horizontalGradient(listOf(Color(0xFFFF3366), Color(0xFF990022)))
+            } else {
+                Brush.horizontalGradient(listOf(Color(0xFF00F5FF), Color(0xFF0066FF)))
+            }
+
+            // Start / Pause Scanner Button
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .height(46.dp)
+                    .width(160.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(startGradient)
+                    .clickable { isScanningActive = !isScanningActive },
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isScanningActive) "Pause Scanner" else "Start Scanner",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold
+                    text = if (isScanningActive) "PAUSE SCANNER" else "START SCANNER",
+                    color = if (isScanningActive) Color.White else Color.Black,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
                 )
             }
 
-            // Reset
-            Button(
-                onClick = {
-                    viewModel.reset()
-                    isScanningActive = false
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
-                shape = RoundedCornerShape(12.dp),
+            // Reset Button
+            Box(
                 modifier = Modifier
                     .padding(horizontal = 6.dp)
+                    .height(46.dp)
+                    .width(100.dp)
                     .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AirCodeSurface)
+                    .clickable {
+                        viewModel.reset()
+                        isScanningActive = false
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Text(text = "Reset", color = Color.White)
+                Text(
+                    text = "RESET",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
             }
         }
     }
