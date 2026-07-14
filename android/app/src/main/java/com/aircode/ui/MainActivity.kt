@@ -4,84 +4,127 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 /**
- * Main entry point for Phase 4.
- *
- * Phase 4 stub: immediately launches the system file picker (ACTION_OPEN_DOCUMENT)
- * and displays transfer results as Toast messages. Full Compose UI will replace
- * this in Phase 5 (AND-GEN: ZXing QR animation display).
- *
- * File picker uses ACTION_OPEN_DOCUMENT with MIME type "*/*" — any file type
- * is accepted (consistent with CONTEXT.md D-02).
+ * Screen identifiers for routing.
  */
-class MainActivity : AppCompatActivity() {
+enum class Screen {
+    Home,
+    Sender,
+    Receiver
+}
+
+/**
+ * MainActivity using Compose to route between screens.
+ */
+class MainActivity : ComponentActivity() {
 
     private val viewModel: SenderViewModel by viewModels()
 
-    // Register file picker — called with ACTION_OPEN_DOCUMENT, MIME type */*
+    // Screen state
+    private var currentScreen = mutableStateOf(Screen.Home)
+
+    // Register file picker intent launcher
     private val pickFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             val displayName = getDisplayName(uri) ?: uri.lastPathSegment ?: "unknown_file"
             viewModel.onFilePicked(uri, displayName)
+            currentScreen.value = Screen.Sender
         }
-        // If uri is null: user cancelled — stay in Idle state
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Observe ViewModel state and display results
+        // Observe ViewModel state and show error/processing toasts
         lifecycleScope.launch {
             viewModel.uiState.collect { state ->
                 when (state) {
-                    is SenderUiState.Idle -> {
-                        // Nothing to show — picker will launch below
-                    }
                     is SenderUiState.Processing -> {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Processing file...",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    is SenderUiState.Ready -> {
-                        val session = state.session
-                        Toast.makeText(
-                            this@MainActivity,
-                            "✓ Ready: ${session.totalChunks} chunks | " +
-                            "Session: ${session.sessionId.take(8)}... | " +
-                            "Compressed: ${session.isCompressed}",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Toast.makeText(this@MainActivity, "Processing file...", Toast.LENGTH_SHORT).show()
                     }
                     is SenderUiState.Error -> {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Error: ${state.message}",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Toast.makeText(this@MainActivity, "Error: ${state.message}", Toast.LENGTH_LONG).show()
+                        currentScreen.value = Screen.Home
                     }
+                    else -> {}
                 }
             }
         }
 
-        // Launch file picker on startup for Phase 4 pipeline testing
-        // Phase 5 will replace this with a Compose UI button
-        pickFileLauncher.launch(arrayOf("*/*"))
+        setContent {
+            val uiState by viewModel.uiState.collectAsState()
+            val activeScreen = currentScreen.value
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AirCodeBackground)
+            ) {
+                when (activeScreen) {
+                    Screen.Home -> {
+                        MainSelectionScreen(
+                            onSendClick = {
+                                pickFileLauncher.launch(arrayOf("*/*"))
+                            },
+                            onReceiveClick = {
+                                currentScreen.value = Screen.Receiver
+                            }
+                        )
+                    }
+                    Screen.Sender -> {
+                        when (val state = uiState) {
+                            is SenderUiState.Ready -> {
+                                SenderScreen(
+                                    session = state.session,
+                                    onBackClick = {
+                                        viewModel.reset()
+                                        currentScreen.value = Screen.Home
+                                    }
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = "Preparing session...", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                    Screen.Receiver -> {
+                        // Stub for Wave 2
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = "Receiver Screen (Wave 2)", color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
-     * Resolves the human-readable display name for a content URI.
-     * Uses ContentResolver query with OpenableColumns.DISPLAY_NAME.
-     * Returns null if the name cannot be determined (e.g., for non-document URIs).
+     * Resolves display name from content Uri.
      */
     private fun getDisplayName(uri: Uri): String? {
         return contentResolver.query(

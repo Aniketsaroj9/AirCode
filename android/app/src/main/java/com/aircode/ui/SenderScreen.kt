@@ -1,0 +1,294 @@
+package com.aircode.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aircode.core.QrGenerator
+import com.aircode.data.TransferSession
+import kotlinx.coroutines.delay
+
+// Premium color theme definitions matching 05-UI-SPEC.md
+val AirCodeBackground = Color(0xFF0B0C10)
+val AirCodeSurface = Color(0xFF1F2833)
+val AirCodeCyan = Color(0xFF66FCF1)
+val AirCodeGrey = Color(0xFFC5C6C7)
+val AirCodeTextSecondary = Color(0xFFA4B0BE)
+
+/**
+ * Main selection screen (Home Screen).
+ */
+@Composable
+fun MainSelectionScreen(
+    onSendClick: () -> Unit,
+    onReceiveClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AirCodeBackground)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "AirCode",
+            color = AirCodeCyan,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 48.dp)
+        )
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clickable { onSendClick() }
+                .padding(bottom = 16.dp),
+            colors = CardDefaults.cardColors(containerColor = AirCodeSurface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Send File",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Encode and transmit via animated QR",
+                        color = AirCodeTextSecondary,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clickable { onReceiveClick() },
+            colors = CardDefaults.cardColors(containerColor = AirCodeSurface),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Receive File",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Scan QR sequence using camera",
+                        color = AirCodeTextSecondary,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sender screen animating QR codes from a TransferSession.
+ */
+@Composable
+fun SenderScreen(
+    session: TransferSession,
+    onBackClick: () -> Unit
+) {
+    var currentChunkIdx by remember { mutableStateOf(0) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var transferDone by remember { mutableStateOf(false) }
+
+    // Timing loop: 1.5 fps -> 666ms delay
+    LaunchedEffect(isPlaying, currentChunkIdx) {
+        if (isPlaying && !transferDone) {
+            delay(666L)
+            if (currentChunkIdx < session.totalChunks - 1) {
+                currentChunkIdx++
+            } else {
+                isPlaying = false
+                transferDone = true
+            }
+        }
+    }
+
+    // Cache generated QR bitmaps to prevent lag during loops
+    val qrBitmaps = remember(session) { mutableMapOf<Int, Bitmap?>() }
+    val currentPayload = session.chunks[currentChunkIdx]
+    val currentQrBitmap = remember(currentChunkIdx) {
+        qrBitmaps.getOrPut(currentChunkIdx) {
+            QrGenerator.generateQrBitmap(currentPayload, 512)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AirCodeBackground)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Top File Details Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start
+        ) {
+            Text(
+                text = "<-",
+                color = AirCodeCyan,
+                fontSize = 24.sp,
+                modifier = Modifier
+                    .clickable { onBackClick() }
+                    .padding(end = 16.dp)
+            )
+            Column {
+                Text(
+                    text = session.fileName,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${session.originalSizeBytes / 1024} KB | Chunks: ${session.totalChunks} | GZIP: ${session.isCompressed}",
+                    color = AirCodeTextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        // QR Code Container Card
+        Card(
+            modifier = Modifier
+                .size(300.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.Black),
+            colors = CardDefaults.cardColors(containerColor = Color.Black)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (transferDone) {
+                    Text(
+                        text = "Transfer Completed",
+                        color = AirCodeCyan,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    currentQrBitmap?.let { bitmap ->
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawImage(image = bitmap.asImageBitmap())
+                        }
+                    } ?: Text(
+                        text = "Generating QR...",
+                        color = Color.Gray,
+                        fontSize = 16.sp
+                    )
+                }
+            }
+        }
+
+        // Controls and Progress Panel
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Linear Progress Bar
+            val progress = if (session.totalChunks > 0) {
+                (currentChunkIdx + 1).toFloat() / session.totalChunks.toFloat()
+            } else 0f
+            LinearProgressIndicator(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = AirCodeCyan,
+                trackColor = AirCodeSurface
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Chunk ${currentChunkIdx + 1} / ${session.totalChunks}",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        if (transferDone) {
+                            // Reset
+                            currentChunkIdx = 0
+                            transferDone = false
+                        }
+                        isPlaying = !isPlaying
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AirCodeCyan),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Text(
+                        text = if (transferDone) "Restart" else if (isPlaying) "Pause" else "Start",
+                        color = AirCodeBackground,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (isPlaying || currentChunkIdx > 0 || transferDone) {
+                    Button(
+                        onClick = {
+                            isPlaying = false
+                            currentChunkIdx = 0
+                            transferDone = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    ) {
+                        Text(text = "Stop", color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
