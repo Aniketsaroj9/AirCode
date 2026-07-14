@@ -211,10 +211,10 @@ fun SenderScreen(
             }
         }
 
-        // QR Code Container Card
+        // QR Code Container Card (scaled up and centered)
         Card(
             modifier = Modifier
-                .size(300.dp)
+                .size(340.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color.Black),
             colors = CardDefaults.cardColors(containerColor = Color.Black)
@@ -234,7 +234,15 @@ fun SenderScreen(
                 } else {
                     currentQrBitmap?.let { bitmap ->
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawImage(image = bitmap.asImageBitmap())
+                            // Scale the QR code to occupy the center with 20px padding (D-05)
+                            val pad = 24.dp.toPx()
+                            val targetW = size.width - (pad * 2)
+                            val targetH = size.height - (pad * 2)
+                            drawImage(
+                                image = bitmap.asImageBitmap(),
+                                dstOffset = androidx.compose.ui.unit.IntOffset(pad.toInt(), pad.toInt()),
+                                dstSize = androidx.compose.ui.unit.IntSize(targetW.toInt(), targetH.toInt())
+                            )
                         }
                     } ?: Text(
                         text = "Generating QR...",

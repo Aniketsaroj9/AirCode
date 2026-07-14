@@ -504,7 +504,7 @@ export default function Sender() {
             <div className="frame-counter">
               FRAME <span>{currentIndex + 1}</span> / <span>{meta.totalChunks}</span>
             </div>
-            <div className="progress-track" style={{ width: '200px' }}>
+            <div className="progress-track" style={{ width: '280px' }}>
               <div 
                 className="progress-fill" 
                 style={{ width: `${((currentIndex + 1) / meta.totalChunks) * 100}%` }}
