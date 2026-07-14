@@ -169,7 +169,7 @@ export default function Sender() {
       setActiveIndices(indices);
       setActivePointer(0);
       setCurrentIndex(0);
-      setIsPlaying(true);
+      setIsPlaying(false);
       setMeta({
         name: selectedFile.name,
         originalSize: selectedFile.size,
@@ -530,6 +530,15 @@ export default function Sender() {
               }}
             >
               EJECT
+            </button>
+            <button 
+              className="btn-secondary" 
+              onClick={() => {
+                setCurrentIndex(0);
+                setActivePointer(0);
+              }}
+            >
+              RESTART
             </button>
             <button 
               className="btn-transmit" 

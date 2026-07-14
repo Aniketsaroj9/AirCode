@@ -296,10 +296,10 @@ fun SenderScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Start / Pause (Violet Accent)
                 Button(
                     onClick = {
                         if (transferDone) {
-                            // Reset
                             currentChunkIdx = 0
                             transferDone = false
                         }
@@ -307,28 +307,46 @@ fun SenderScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AirCodeViolet),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp)
                 ) {
                     Text(
-                        text = if (transferDone) "Restart" else if (isPlaying) "Pause" else "Start",
+                        text = if (isPlaying) "Pause" else "Start",
                         color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                if (isPlaying || currentChunkIdx > 0 || transferDone) {
-                    Button(
-                        onClick = {
-                            isPlaying = false
-                            currentChunkIdx = 0
-                            transferDone = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    ) {
-                        Text(text = "Stop", color = Color.White)
-                    }
+                // Restart (Resets sequence to 0)
+                Button(
+                    onClick = {
+                        currentChunkIdx = 0
+                        subsetPointer = 0
+                        transferDone = false
+                        isPlaying = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(12.dp))
+                ) {
+                    Text(text = "Restart", color = Color.White)
+                }
+
+                // Stop (Resets and pauses)
+                Button(
+                    onClick = {
+                        isPlaying = false
+                        currentChunkIdx = 0
+                        transferDone = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(12.dp))
+                ) {
+                    Text(text = "Stop", color = Color.White)
                 }
             }
         }
