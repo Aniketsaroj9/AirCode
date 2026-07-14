@@ -129,8 +129,22 @@ fun ReceiverScreen(
                 AndroidView(
                     factory = { ctx ->
                         val previewView = PreviewView(ctx)
-                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                        var cameraControl: androidx.camera.core.CameraControl? = null
 
+                        // Touch listener on viewfinder for tap-to-focus lock (D-02)
+                        previewView.setOnTouchListener { _, event ->
+                            if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                                val factory = previewView.meteringPointFactory
+                                val point = factory.createPoint(event.x, event.y)
+                                val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                                    .setAutoCancelDuration(5, java.util.concurrent.TimeUnit.SECONDS)
+                                    .build()
+                                cameraControl?.startFocusAndMetering(action)
+                                true
+                            } else false
+                        }
+
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                         cameraProviderFuture.addListener({
                             val cameraProvider = cameraProviderFuture.get()
 
@@ -171,12 +185,13 @@ fun ReceiverScreen(
 
                             try {
                                 cameraProvider.unbindAll()
-                                cameraProvider.bindToLifecycle(
+                                val camera = cameraProvider.bindToLifecycle(
                                     lifecycleOwner,
                                     CameraSelector.DEFAULT_BACK_CAMERA,
                                     preview,
                                     imageAnalysis
                                 )
+                                cameraControl = camera.cameraControl
                             } catch (exc: Exception) {
                                 Log.e("AirCodeRx", "Camera binding failed", exc)
                             }
