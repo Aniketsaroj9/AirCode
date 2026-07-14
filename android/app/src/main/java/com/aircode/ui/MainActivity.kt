@@ -110,13 +110,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Screen.Receiver -> {
-                        // Stub for Wave 2
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = "Receiver Screen (Wave 2)", color = Color.White)
-                        }
+                        ReceiverScreen(
+                            onBackClick = {
+                                currentScreen.value = Screen.Home
+                            }
+                        )
                     }
                 }
             }
