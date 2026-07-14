@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
+import jsQR from 'jsqr';
+import { io } from 'socket.io-client';
 import { compressBytes, getMagicBytesHex } from '../core/compression.js';
 import { createChunks } from '../core/chunker.js';
 
@@ -19,24 +21,115 @@ export default function Sender() {
   const [file, setFile] = useState(null);
   const [ingesting, setIngesting] = useState(false);
   const [chunks, setChunks] = useState([]);
+  
+  // Phase 3 Subset Looping
+  const [activeIndices, setActiveIndices] = useState([]);
+  const [activePointer, setActivePointer] = useState(0);
   const [currentIndex, setCurrentIndex] = useState(0);
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [fps, setFps] = useState(5);
   const [errorMsg, setErrorMsg] = useState('');
   const [meta, setMeta] = useState(null);
 
+  // Phase 3 Visual Feedback Scanner Modal States
+  const [showFeedbackScanner, setShowFeedbackScanner] = useState(false);
+  const [_feedbackCameraAccess, setFeedbackCameraAccess] = useState(false);
+  const [requestingFeedbackCamera, setRequestingFeedbackCamera] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+
   const canvasRef = useRef(null);
   const animFrameId = useRef(null);
   const lastFrameTime = useRef(0);
 
-  // Stop animation loop on unmount
+  // Scanner modal refs
+  const videoRef = useRef(null);
+  const scannerCanvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const scanTimerRef = useRef(null);
+  const socketRef = useRef(null);
+
+  // Unmount Cleanup
   useEffect(() => {
     return () => {
       if (animFrameId.current) {
         cancelAnimationFrame(animFrameId.current);
       }
+      stopFeedbackCamera();
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+      }
     };
   }, []);
+
+  // Set up socket connection to local backend
+  const initSocketConnection = (sessId) => {
+    try {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+      }
+
+      const socketUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+      const socket = io(socketUrl, {
+        transports: ['websocket'],
+        timeout: 3000,
+        reconnectionAttempts: 2
+      });
+
+      socketRef.current = socket;
+
+      socket.on('connect', () => {
+        setSocketConnected(true);
+        console.log('Sender Socket connected.');
+        socket.emit('join-room', sessId);
+      });
+
+      socket.on('connect_error', () => {
+        setSocketConnected(false);
+        console.warn('Socket connection failed. Offline visual-only mode active.');
+      });
+
+      // Listen for missing chunks room broadcasts
+      socket.on('chunks_needed', ({ session, missing }) => {
+        if (session === sessId && missing && Array.isArray(missing)) {
+          // If no chunks are missing (transfer is complete), restore full loop
+          if (missing.length === 0) {
+            restoreFullLoop();
+            return;
+          }
+          // Sync loop to the missing subset list
+          setActiveIndices(missing);
+          setActivePointer(0);
+          setCurrentIndex(missing[0] || 0);
+          console.log(`Socket request: narrowing loop to ${missing.length} missing frames.`);
+        }
+      });
+
+      // Listen for loss-based FPS scaling commands
+      socket.on('fps_adjust', ({ session, adjust }) => {
+        if (session === sessId) {
+          setFps((prevFps) => {
+            if (adjust === 'decrease') {
+              const next = Math.max(1, prevFps - 1);
+              console.log(`Socket request: reducing FPS to ${next}`);
+              return next;
+            } else if (adjust === 'increase') {
+              const next = Math.min(15, prevFps + 1);
+              console.log(`Socket request: increasing FPS to ${next}`);
+              return next;
+            }
+            return prevFps;
+          });
+        }
+      });
+
+      socket.on('disconnect', () => {
+        setSocketConnected(false);
+      });
+    } catch (err) {
+      console.warn('Socket client initialization skipped:', err);
+    }
+  };
 
   // Handle file picker selection
   const handleFileChange = async (e) => {
@@ -62,11 +155,9 @@ export default function Sender() {
       const magicHex = getMagicBytesHex(arrayBuffer);
       const rawBytes = new Uint8Array(arrayBuffer);
 
-      // Perform GZip compression check
       const comp = compressBytes(rawBytes, false, magicHex);
-
       const sessionId = generateSessionId();
-      // Partition bytes into Base64 binary frames (600 byte capacity is highly reliable for scan)
+
       const generatedChunks = createChunks(
         comp.bytes,
         600,
@@ -76,7 +167,12 @@ export default function Sender() {
         sha256
       );
 
+      // Initialize index sequence lists (default: all indices 0 to length-1)
+      const indices = Array.from({ length: generatedChunks.length }, (_, i) => i);
+
       setChunks(generatedChunks);
+      setActiveIndices(indices);
+      setActivePointer(0);
       setCurrentIndex(0);
       setIsPlaying(true);
       setMeta({
@@ -88,6 +184,9 @@ export default function Sender() {
         totalChunks: generatedChunks.length,
         sessionId: sessionId
       });
+
+      // Connect socket syncing using session ID
+      initSocketConnection(sessionId);
     } catch (err) {
       console.error(err);
       setErrorMsg('Error processing file: ' + err.message);
@@ -98,9 +197,9 @@ export default function Sender() {
     }
   };
 
-  // Render loop using requestAnimationFrame
+  // Render loop using requestAnimationFrame restricted to activeIndices subset
   useEffect(() => {
-    if (chunks.length === 0 || !isPlaying) {
+    if (chunks.length === 0 || activeIndices.length === 0 || !isPlaying) {
       if (animFrameId.current) {
         cancelAnimationFrame(animFrameId.current);
         animFrameId.current = null;
@@ -115,7 +214,12 @@ export default function Sender() {
 
       if (delta >= interval) {
         lastFrameTime.current = timestamp - (delta % interval);
-        setCurrentIndex((prevIndex) => (prevIndex + 1) % chunks.length);
+        
+        setActivePointer((prevPointer) => {
+          const nextPointer = (prevPointer + 1) % activeIndices.length;
+          setCurrentIndex(activeIndices[nextPointer]);
+          return nextPointer;
+        });
       }
 
       animFrameId.current = requestAnimationFrame(tick);
@@ -128,7 +232,7 @@ export default function Sender() {
         cancelAnimationFrame(animFrameId.current);
       }
     };
-  }, [chunks, isPlaying, fps]);
+  }, [chunks, activeIndices, isPlaying, fps]);
 
   // Render QR code to canvas when frame index changes
   useEffect(() => {
@@ -156,30 +260,147 @@ export default function Sender() {
     );
   }, [chunks, currentIndex]);
 
+  // Phase 3 Visual Feedback webcam scanner actions
+  const startFeedbackCamera = async () => {
+    setRequestingFeedbackCamera(true);
+    setErrorMsg('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setFeedbackCameraAccess(true);
+      setShowFeedbackScanner(true);
+      triggerFeedbackScanLoop();
+    } catch (err) {
+      console.error('Feedback camera query failure:', err);
+      setErrorMsg('Webcam permissions denied or camera unavailable for visual feedback scans.');
+    } finally {
+      setRequestingFeedbackCamera(false);
+    }
+  };
+
+  const stopFeedbackCamera = () => {
+    setShowFeedbackScanner(false);
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  };
+
+  const triggerFeedbackScanLoop = () => {
+    const scan = () => {
+      if (!videoRef.current || !scannerCanvasRef.current || streamRef.current === null) {
+        scanTimerRef.current = setTimeout(scan, 150);
+        return;
+      }
+
+      const video = videoRef.current;
+      const canvas = scannerCanvasRef.current;
+      const ctx = canvas.getContext('2d');
+
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imgData.data, imgData.width, imgData.height);
+
+        if (code && code.data) {
+          try {
+            const feedbackData = JSON.parse(code.data);
+            if (feedbackData.session === meta.sessionId && Array.isArray(feedbackData.missing)) {
+              if (feedbackData.missing.length === 0) {
+                restoreFullLoop();
+              } else {
+                setActiveIndices(feedbackData.missing);
+                setActivePointer(0);
+                setCurrentIndex(feedbackData.missing[0] || 0);
+                console.log(`Visual Scan request: narrowing loop to ${feedbackData.missing.length} missing frames.`);
+              }
+              stopFeedbackCamera();
+              return;
+            }
+          } catch (err) {
+            console.warn('Scanned feedback QR is invalid format:', err.message);
+          }
+        }
+      }
+
+      scanTimerRef.current = setTimeout(scan, 150);
+    };
+
+    scanTimerRef.current = setTimeout(scan, 150);
+  };
+
+  const restoreFullLoop = () => {
+    if (!meta) return;
+    const fullIndices = Array.from({ length: chunks.length }, (_, i) => i);
+    setActiveIndices(fullIndices);
+    setActivePointer(0);
+    setCurrentIndex(0);
+  };
+
   const handlePlayPause = () => {
     setIsPlaying(!isPlaying);
   };
 
   const handleReset = () => {
-    setCurrentIndex(0);
+    setActivePointer(0);
+    setCurrentIndex(activeIndices[0] || 0);
     lastFrameTime.current = 0;
   };
 
   const handleNext = () => {
     setIsPlaying(false);
-    setCurrentIndex((prevIndex) => (prevIndex + 1) % chunks.length);
+    setActivePointer((prevPointer) => {
+      const nextPointer = (prevPointer + 1) % activeIndices.length;
+      setCurrentIndex(activeIndices[nextPointer]);
+      return nextPointer;
+    });
   };
 
   const handlePrev = () => {
     setIsPlaying(false);
-    setCurrentIndex((prevIndex) => (prevIndex - 1 + chunks.length) % chunks.length);
+    setActivePointer((prevPointer) => {
+      const nextPointer = (prevPointer - 1 + activeIndices.length) % activeIndices.length;
+      setCurrentIndex(activeIndices[nextPointer]);
+      return nextPointer;
+    });
   };
 
   return (
     <div className="flex flex-col items-center w-full max-w-lg p-6 mx-auto bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl text-slate-100">
-      <h2 className="text-xl font-bold tracking-tight bg-gradient-to-r from-violet-400 to-indigo-300 bg-clip-text text-transparent mb-4">
-        Visual Sender Link
-      </h2>
+      <div className="flex items-center justify-between w-full mb-4">
+        <h2 className="text-xl font-bold tracking-tight bg-gradient-to-r from-violet-400 to-indigo-300 bg-clip-text text-transparent">
+          Visual Sender Link
+        </h2>
+        {/* Network status indicator */}
+        {file && (
+          <div
+            className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold border ${
+              socketConnected
+                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            {socketConnected ? 'WiFi Sync Link' : 'Fully Offline'}
+          </div>
+        )}
+      </div>
 
       {/* Upload Zone */}
       {!file && (
@@ -244,8 +465,16 @@ export default function Sender() {
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="font-semibold text-slate-400">Total Frames:</span>
-              <span className="font-medium text-slate-200">{meta.totalChunks} (Index 0 Manifest)</span>
+              <span className="font-semibold text-slate-400">Frame Range:</span>
+              <span className="font-medium text-slate-200">
+                {activeIndices.length < meta.totalChunks ? (
+                  <span className="text-amber-400 font-bold">
+                    Subset: {activeIndices.length} / {meta.totalChunks} Chunks
+                  </span>
+                ) : (
+                  <span>Full: {meta.totalChunks} Chunks</span>
+                )}
+              </span>
             </div>
           </div>
 
@@ -267,7 +496,7 @@ export default function Sender() {
             <div className="flex justify-between items-center text-xs font-semibold text-slate-400">
               <span>Frame Speed: {fps} FPS</span>
               <span className="px-2 py-0.5 bg-indigo-950 text-indigo-300 rounded border border-indigo-900/60 font-mono">
-                Frame {currentIndex} / {meta.totalChunks - 1}
+                Frame {currentIndex} (Active Pointer: {activePointer})
               </span>
             </div>
             <input
@@ -280,8 +509,23 @@ export default function Sender() {
             />
           </div>
 
+          {/* Narrow Loop Active badge overlay */}
+          {activeIndices.length < meta.totalChunks && (
+            <div className="flex flex-col items-center gap-1.5 p-2.5 bg-amber-600/10 border border-amber-600/30 rounded-xl w-full">
+              <span className="text-[11px] font-semibold text-amber-400 font-mono">
+                Narrow Loop: Retransmitting {activeIndices.length} missing segments
+              </span>
+              <button
+                onClick={restoreFullLoop}
+                className="px-3 py-1 bg-amber-600 text-white rounded text-[10px] font-bold hover:bg-amber-500 transition shadow shadow-amber-600/10"
+              >
+                Restore Full Loop
+              </button>
+            </div>
+          )}
+
           {/* Playback Button Actions */}
-          <div className="flex justify-center items-center gap-3 w-full">
+          <div className="flex justify-center items-center gap-3 w-full flex-wrap">
             <button
               onClick={handlePrev}
               className="p-3 transition bg-slate-950/40 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-950"
@@ -338,15 +582,70 @@ export default function Sender() {
             </button>
 
             <button
+              onClick={startFeedbackCamera}
+              className="px-4 py-3 font-semibold text-indigo-400 bg-indigo-950/20 border border-indigo-900/30 rounded-xl transition hover:bg-indigo-950/40 hover:text-indigo-300 flex items-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+              </svg>
+              Scan Feedback
+            </button>
+
+            <button
               onClick={() => {
                 setFile(null);
                 setChunks([]);
                 setMeta(null);
                 setIsPlaying(false);
+                if (socketRef.current) {
+                  socketRef.current.disconnect();
+                  socketRef.current = null;
+                }
               }}
               className="px-4 py-3 font-semibold text-rose-400 bg-rose-950/10 border border-rose-900/30 rounded-xl transition hover:bg-rose-950/30 hover:text-rose-300"
             >
               Eject File
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Visual Feedback scanner overlay modal */}
+      {showFeedbackScanner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl max-w-sm w-full flex flex-col items-center shadow-2xl relative">
+            <h3 className="text-sm font-bold text-slate-200 mb-2 font-mono">Scan Receiver Feedback</h3>
+            <p className="text-[11px] text-slate-400 text-center mb-4 max-w-[260px]">
+              Align camera with the receiver's missing chunks QR code screen.
+            </p>
+
+            <div className="relative w-full aspect-square rounded-xl overflow-hidden border border-slate-700 bg-black shadow-inner mb-4">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+              />
+              <canvas ref={scannerCanvasRef} className="hidden" />
+              {/* Aiming border overlay */}
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="w-36 h-36 border-2 border-dashed border-indigo-400/80 rounded-xl animate-pulse" />
+              </div>
+            </div>
+
+            {requestingFeedbackCamera && (
+              <span className="text-[10px] text-indigo-400 animate-pulse font-semibold mb-4">
+                Initializing camera feed...
+              </span>
+            )}
+
+            <button
+              onClick={stopFeedbackCamera}
+              className="w-full py-2.5 bg-slate-950 hover:bg-slate-950/80 text-xs font-bold rounded-xl transition text-slate-350"
+            >
+              Cancel
             </button>
           </div>
         </div>
