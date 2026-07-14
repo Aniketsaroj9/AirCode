@@ -6,7 +6,7 @@ This roadmap lays out the development of AirCode, a screen-to-camera offline fil
 
 ## Phases
 
-- [ ] **Phase 1: Foundation & Processing** - Implement file reading, magic byte detection, GZip compression/skipping, chunk packetization, and Reed-Solomon encoding.
+- [x] **Phase 1: Foundation & Processing** - Implement file reading, magic byte detection, GZip compression/skipping, chunk packetization, and Reed-Solomon encoding. (completed 2026-07-14)
 - [ ] **Phase 2: Visual Transmission & Reception** - Implement requestAnimationFrame QR sequence animation, 720p receiver scanning, decoding, RS correction, session tracking, and reassembled file download.
 - [ ] **Phase 3: Flow Control & Offline Recovery** - Implement adaptive framerates, ROI region locking, autofocus locking, and the bidirectional offline/online chunk recovery protocol.
 
@@ -25,8 +25,8 @@ This roadmap lays out the development of AirCode, a screen-to-camera offline fil
 **Plans**: 2 plans
 
 Plans:
-- [ ] 01-01: Implement file ingestion, magic byte verification, and GZip compression engine.
-- [ ] 01-02: Implement chunk packetization and Reed-Solomon parity byte generation.
+- [x] 01-01: Implement file ingestion, magic byte verification, and GZip compression engine.
+- [x] 01-02: Implement chunk packetization and Reed-Solomon parity byte generation.
 
 ### Phase 2: Visual Transmission & Reception
 **Goal**: Establish visual transmission link, decoding, and file restoration.
@@ -65,6 +65,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation & Processing | 0/2 | Not started | - |
+| 1. Foundation & Processing | 2/2 | Complete    | 2026-07-14 |
 | 2. Visual Transmission & Reception | 0/2 | Not started | - |
 | 3. Flow Control & Offline Recovery | 0/2 | Not started | - |

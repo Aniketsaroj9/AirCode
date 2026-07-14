@@ -9,11 +9,11 @@ Checklist of core features for the MVP release.
 
 ### 1. File Ingestion & Processing
 
-- [ ] **ING-01**: User can select any file type via file picker (maximum size 500KB).
-- [ ] **ING-02**: File type is identified by reading magic bytes (first 4-8 bytes).
-- [ ] **PROC-01**: Conditionally compress file bytes using fflate (web) / GZIP (Android) — skip compressed types (JPEG, PNG, MP4, ZIP).
-- [ ] **PROC-02**: Generate binary packet headers for chunks containing chunkIndex (uint16), totalChunks (uint16), and flags (byte).
-- [ ] **PROC-03**: Calculate and append 8-byte Reed-Solomon parity to each chunk payload for forward error correction.
+- [x] **ING-01**: User can select any file type via file picker (maximum size 500KB).
+- [x] **ING-02**: File type is identified by reading magic bytes (first 4-8 bytes).
+- [x] **PROC-01**: Conditionally compress file bytes using fflate (web) / GZIP (Android) — skip compressed types (JPEG, PNG, MP4, ZIP).
+- [x] **PROC-02**: Generate binary packet headers for chunks containing chunkIndex (uint16), totalChunks (uint16), and flags (byte).
+- [x] **PROC-03**: Calculate and append 8-byte Reed-Solomon parity to each chunk payload for forward error correction.
 
 ### 2. Visual Transmission (Sender)
 
@@ -74,11 +74,11 @@ Deferred features for future iteration.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ING-01      | Phase 1 | Pending |
-| ING-02      | Phase 1 | Pending |
-| PROC-01     | Phase 1 | Pending |
-| PROC-02     | Phase 1 | Pending |
-| PROC-03     | Phase 1 | Pending |
+| ING-01      | Phase 1 | Complete |
+| ING-02      | Phase 1 | Complete |
+| PROC-01     | Phase 1 | Complete |
+| PROC-02     | Phase 1 | Complete |
+| PROC-03     | Phase 1 | Complete |
 | TX-01       | Phase 2 | Pending |
 | TX-02       | Phase 2 | Pending |
 | TX-03       | Phase 3 | Pending |
