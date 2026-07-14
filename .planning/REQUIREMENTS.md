@@ -17,16 +17,16 @@ Checklist of core features for the MVP release.
 
 ### 2. Visual Transmission (Sender)
 
-- [ ] **TX-01**: Generate Version 40 QR codes (byte mode, Level M ECC, 2-module quiet zone) for each data chunk.
-- [ ] **TX-02**: Display animated QR frame sequences smoothly using requestAnimationFrame synchronization.
+- [x] **TX-01**: Generate Version 40 QR codes (byte mode, Level M ECC, 2-module quiet zone) for each data chunk.
+- [x] **TX-02**: Display animated QR frame sequences smoothly using requestAnimationFrame synchronization.
 - [ ] **TX-03**: Dynamically adjust frame rate (1-2 fps) based on receiver feedback.
 
 ### 3. Camera Scanning & Decoding (Receiver)
 
-- [ ] **RX-01**: Capture camera feed at 720p resolution on both platforms.
+- [x] **RX-01**: Capture camera feed at 720p resolution on both platforms.
 - [ ] **RX-02**: Perform Region of Interest (ROI) tracking to scan only the active QR screen region after the first successful frame.
 - [ ] **RX-03**: Lock autofocus automatically once a stable QR display boundary is detected.
-- [ ] **RX-04**: Decode QR codes in under 200ms using jsQR (web) / GPU-accelerated ML Kit Barcode API (Android).
+- [x] **RX-04**: Decode QR codes in under 200ms using jsQR (web) / GPU-accelerated ML Kit Barcode API (Android).
 
 ### 4. Flow Control & Offline Recovery
 
@@ -35,11 +35,11 @@ Checklist of core features for the MVP release.
 
 ### 5. Assembly & Verification
 
-- [ ] **ASM-01**: Validate session ID, sequence number, and age (30-second replay window) for each incoming chunk.
-- [ ] **ASM-02**: Extract headers, apply Reed-Solomon error correction to fix up to 4 corrupted bytes in-place.
+- [x] **ASM-01**: Validate session ID, sequence number, and age (30-second replay window) for each incoming chunk.
+- [x] **ASM-02**: Extract headers, apply Reed-Solomon error correction to fix up to 4 corrupted bytes in-place.
 - [ ] **ASM-03**: Show real-time transfer progress, estimated remaining time, and throughput (KB/s).
-- [ ] **ASM-04**: Concatenate, Base64 decode, decrypt (AES-256-GCM), and GZip decompress payloads to verify SHA-256 hash.
-- [ ] **ASM-05**: Save reassembled file via Blob URL download (web) or MediaStore Downloads API (Android).
+- [x] **ASM-04**: Concatenate, Base64 decode, decrypt (AES-256-GCM), and GZip decompress payloads to verify SHA-256 hash.
+- [x] **ASM-05**: Save reassembled file via Blob URL download (web) or MediaStore Downloads API (Android).
 
 ---
 
@@ -79,20 +79,20 @@ Deferred features for future iteration.
 | PROC-01     | Phase 1 | Complete |
 | PROC-02     | Phase 1 | Complete |
 | PROC-03     | Phase 1 | Complete |
-| TX-01       | Phase 2 | Pending |
-| TX-02       | Phase 2 | Pending |
+| TX-01       | Phase 2 | Complete |
+| TX-02       | Phase 2 | Complete |
 | TX-03       | Phase 3 | Pending |
-| RX-01       | Phase 2 | Pending |
+| RX-01       | Phase 2 | Complete |
 | RX-02       | Phase 3 | Pending |
 | RX-03       | Phase 3 | Pending |
-| RX-04       | Phase 2 | Pending |
+| RX-04       | Phase 2 | Complete |
 | FLOW-01     | Phase 3 | Pending |
 | FLOW-02     | Phase 3 | Pending |
-| ASM-01      | Phase 2 | Pending |
-| ASM-02      | Phase 2 | Pending |
+| ASM-01      | Phase 2 | Complete |
+| ASM-02      | Phase 2 | Complete |
 | ASM-03      | Phase 3 | Pending |
-| ASM-04      | Phase 2 | Pending |
-| ASM-05      | Phase 2 | Pending |
+| ASM-04      | Phase 2 | Complete |
+| ASM-05      | Phase 2 | Complete |
 
 **Coverage:**
 - v1 requirements: 18 total

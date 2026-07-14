@@ -7,7 +7,7 @@ This roadmap lays out the development of AirCode, a screen-to-camera offline fil
 ## Phases
 
 - [x] **Phase 1: Foundation & Processing** - Implement file reading, magic byte detection, GZip compression/skipping, chunk packetization, and Reed-Solomon encoding. (completed 2026-07-14)
-- [ ] **Phase 2: Visual Transmission & Reception** - Implement requestAnimationFrame QR sequence animation, 720p receiver scanning, decoding, RS correction, session tracking, and reassembled file download.
+- [x] **Phase 2: Visual Transmission & Reception** - Implement requestAnimationFrame QR sequence animation, 720p receiver scanning, decoding, RS correction, session tracking, and reassembled file download. (completed 2026-07-14)
 - [ ] **Phase 3: Flow Control & Offline Recovery** - Implement adaptive framerates, ROI region locking, autofocus locking, and the bidirectional offline/online chunk recovery protocol.
 
 ---
@@ -39,8 +39,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 02-01: Create sender UI and animated QR generator.
-- [ ] 02-02: Create receiver camera scanner, decoder, RS corrector, and file downloader.
+- [x] 02-01: Create sender UI and animated QR generator.
+- [x] 02-02: Create receiver camera scanner, decoder, RS corrector, and file downloader.
 
 ### Phase 3: Flow Control & Offline Recovery
 **Goal**: Add smart adaptive channel parameters and recovery pathways.
@@ -66,5 +66,5 @@ Phases execute in numeric order: 1 → 2 → 3
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation & Processing | 2/2 | Complete    | 2026-07-14 |
-| 2. Visual Transmission & Reception | 0/2 | Not started | - |
+| 2. Visual Transmission & Reception | 2/2 | Complete    | 2026-07-14 |
 | 3. Flow Control & Offline Recovery | 0/2 | Not started | - |
