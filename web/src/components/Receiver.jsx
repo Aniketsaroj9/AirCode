@@ -155,7 +155,6 @@ export default function Receiver() {
     }
   };
 
-  // Lock camera autofocus to manual Focus once tracking locks
   const attemptFocusLock = async () => {
     if (isFocusLocked || !streamRef.current) return;
     const track = streamRef.current.getVideoTracks()[0];
@@ -168,14 +167,12 @@ export default function Receiver() {
           advanced: [{ focusMode: 'manual' }]
         });
         setIsFocusLocked(true);
-        console.log('Autofocus locked successfully to manual.');
       }
     } catch (err) {
       console.warn('Autofocus locking constraint rejected:', err);
     }
   };
 
-  // Re-establish continuous focus settings
   const unlockFocus = async () => {
     if (!streamRef.current) return;
     const track = streamRef.current.getVideoTracks()[0];
@@ -194,7 +191,6 @@ export default function Receiver() {
     }
   };
 
-  // Throttled scan loop supporting Region of Interest (ROI) cropped canvas extraction
   const triggerScanLoop = () => {
     if (scanTimerRef.current) {
       clearTimeout(scanTimerRef.current);
@@ -217,7 +213,6 @@ export default function Receiver() {
         let sx = 0, sy = 0, sw = vWidth, sh = vHeight;
         const lastBox = lastQRBoxRef.current;
 
-        // ROI dynamic cropping: crop video source onto canvas if box is cached
         if (lastBox && failCountRef.current < 3) {
           const padX = lastBox.w * 0.25;
           const padY = lastBox.h * 0.25;
@@ -235,7 +230,6 @@ export default function Receiver() {
         const code = jsQR(imgData.data, sw, sh);
 
         if (code && code.data) {
-          // Offset decoded canvas coordinates to capture global original video frame coordinates
           const loc = code.location;
           const ox = sx;
           const oy = sy;
@@ -252,7 +246,6 @@ export default function Receiver() {
           };
           failCountRef.current = 0;
 
-          // Stable scan locked, attempt focusing
           attemptFocusLock();
           processScannedQR(code.data);
         } else {
@@ -272,13 +265,11 @@ export default function Receiver() {
     scanTimerRef.current = setTimeout(scan, 150);
   };
 
-  // Progressive parsing and duplicate suppression logic
   const processScannedQR = (qrData) => {
     try {
       const parsed = parseChunk(qrData);
       const { index, total, payloadStr } = parsed;
 
-      // Track scan counts for adaptive timing checks
       const now = performance.now();
       const isDuplicate = index === lastScannedIndexRef.current;
       lastScannedIndexRef.current = index;
@@ -286,10 +277,8 @@ export default function Receiver() {
       scanLogsRef.current.push({ time: now, isDuplicate });
       pruneScanLogs(now);
 
-      // Perform loss check feedback every 2 seconds
       runAdaptiveThrottlingFeedback();
 
-      // Start elapsed timer on first data packet received
       if (startTimeRef.current === null) {
         startTimeRef.current = performance.now();
       }
@@ -303,9 +292,9 @@ export default function Receiver() {
             return prevSession; // same session, skip reset
           }
           
-          setStatusText(`Manifest received. Starting session for: ${manifestData.name}`);
+          setStatusText(`Manifest received. Booting session: ${manifestData.name}`);
           const newChunksArray = new Array(total).fill(null);
-          newChunksArray[0] = payloadStr; // store manifest payload
+          newChunksArray[0] = payloadStr;
 
           setChunks(newChunksArray);
           setReceivedCount(1);
@@ -318,7 +307,6 @@ export default function Receiver() {
             sessionId: manifestData.session
           });
 
-          // Join Socket room if connected
           if (socketConnected && socketRef.current) {
             socketRef.current.emit('join-room', manifestData.session);
           }
@@ -339,7 +327,7 @@ export default function Receiver() {
         }
 
         if (prevChunks[index] !== null) {
-          return prevChunks; // Duplicate chunk
+          return prevChunks;
         }
 
         const updatedChunks = [...prevChunks];
@@ -347,15 +335,13 @@ export default function Receiver() {
 
         setReceivedCount((prevCount) => {
           const newCount = prevCount + 1;
-          setStatusText(`Receiving chunks: ${newCount} of ${updatedChunks.length}`);
+          setStatusText(`Syncing stream packets: ${newCount} / ${updatedChunks.length}`);
 
-          // Update elapsed throughput and remaining ETA stats
           const elapsedSec = (performance.now() - startTimeRef.current) / 1000;
           const bytesReceivedSoFar = newCount * (meta.size / meta.total);
           const currentSpeed = elapsedSec > 0 ? (bytesReceivedSoFar / 1024) / elapsedSec : 0;
           const remainingChunks = meta.total - newCount;
           
-          // Estimate ETA in seconds
           const averageMsPerChunk = newCount > 1 ? (elapsedSec * 1000) / (newCount - 1) : 150;
           const remainingEta = Math.ceil((remainingChunks * averageMsPerChunk) / 1000);
 
@@ -365,7 +351,6 @@ export default function Receiver() {
             elapsed: Math.round(elapsedSec)
           });
 
-          // Broadcast chunks needed list on same-WiFi connection if active
           if (socketConnected && socketRef.current) {
             const missing = [];
             for (let i = 0; i < updatedChunks.length; i++) {
@@ -379,7 +364,6 @@ export default function Receiver() {
             });
           }
 
-          // Trigger file reassembly check on last chunk received
           if (newCount === updatedChunks.length) {
             triggerFileReassembly(updatedChunks);
           }
@@ -390,25 +374,22 @@ export default function Receiver() {
         return updatedChunks;
       });
     } catch (err) {
-      console.warn('Scan rejected due to corruption or invalid checksum parity:', err.message);
+      console.warn('Scan parity check validation failed:', err.message);
     }
   };
 
   const pruneScanLogs = (now) => {
-    // Keep logs within a 2-second window
     scanLogsRef.current = scanLogsRef.current.filter((log) => now - log.time < 2000);
   };
 
-  // Adaptive framerate loss checker
   const runAdaptiveThrottlingFeedback = () => {
     const logs = scanLogsRef.current;
-    if (logs.length < 5) return; // Need minimal frames size to make estimate
+    if (logs.length < 5) return;
 
     const duplicates = logs.filter((log) => log.isDuplicate).length;
     const duplicateRate = duplicates / logs.length;
 
     if (duplicateRate > 0.20) {
-      // Receiver dropping frames. Request lower sender FPS.
       if (socketConnected && socketRef.current && meta) {
         socketRef.current.emit('fps_adjust', {
           session: meta.sessionId,
@@ -416,7 +397,6 @@ export default function Receiver() {
         });
       }
     } else if (duplicateRate < 0.05) {
-      // Safe margins, recommend speed increase.
       if (socketConnected && socketRef.current && meta) {
         socketRef.current.emit('fps_adjust', {
           session: meta.sessionId,
@@ -426,7 +406,6 @@ export default function Receiver() {
     }
   };
 
-  // Reassemble, decompress, and verify file integrity
   const triggerFileReassembly = async (finalChunksList) => {
     setStatusText('All frames scanned. Verifying file...');
     stopCamera();
@@ -462,7 +441,6 @@ export default function Receiver() {
 
       setStatusText('Transfer complete! File verified.');
 
-      // Auto trigger link download
       const tempLink = document.createElement('a');
       tempLink.href = url;
       tempLink.download = manifestData.name;
@@ -476,7 +454,6 @@ export default function Receiver() {
     }
   };
 
-  // Generate Visual Feedback Request QR in a canvas
   useEffect(() => {
     if (!showRequestQR || !meta || !feedbackCanvasRef.current) return;
 
@@ -496,7 +473,7 @@ export default function Receiver() {
       feedbackCanvasRef.current,
       payload,
       {
-        version: 5, // smaller version for speed requests
+        version: 5,
         errorCorrectionLevel: 'M',
         margin: 2,
         width: 250
@@ -528,27 +505,29 @@ export default function Receiver() {
   };
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg p-6 mx-auto bg-slate-900/60 backdrop-blur-md rounded-2xl border border-slate-800 shadow-2xl text-slate-100">
-      <div className="flex items-center justify-between w-full mb-4">
-        <h2 className="text-xl font-bold tracking-tight bg-gradient-to-r from-violet-400 to-indigo-300 bg-clip-text text-transparent">
-          Visual Receiver Link
+    <div className="flex flex-col items-center w-full max-w-lg p-6 mx-auto bg-slate-950/40 backdrop-blur-xl rounded-2xl border border-violet-500/20 shadow-[0_0_30px_rgba(255,0,127,0.08)] text-slate-100 relative overflow-hidden">
+      {/* Design accent bar */}
+      <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-transparent via-rose-500 to-cyan-400" />
+
+      <div className="flex items-center justify-between w-full mb-6">
+        <h2 className="text-sm font-extrabold tracking-widest bg-gradient-to-r from-rose-400 via-pink-300 to-cyan-300 bg-clip-text text-transparent text-glow-magenta font-mono uppercase">
+          Receiver Link
         </h2>
-        {/* Network status indicator */}
         <div
-          className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold border ${
+          className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-semibold border font-mono ${
             socketConnected
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-              : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.1)]'
+              : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
           }`}
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-          {socketConnected ? 'WiFi Sync Link' : 'Fully Offline'}
+          <span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-cyan-400'}`} />
+          {socketConnected ? 'WiFi Room' : 'Offline Mode'}
         </div>
       </div>
 
       {/* Error Message */}
       {errorMsg && (
-        <div className="w-full p-3 mb-4 text-xs font-semibold text-rose-400 bg-rose-950/40 border border-rose-900/60 rounded-lg">
+        <div className="w-full p-3 mb-4 text-xs font-semibold text-rose-400 bg-rose-950/40 border border-rose-900/60 rounded-lg font-mono">
           {errorMsg}
         </div>
       )}
@@ -558,7 +537,7 @@ export default function Receiver() {
 
       {/* Active Camera Viewfinder */}
       {scannerActive && hasCameraAccess && !completeFile && (
-        <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-slate-700 bg-black shadow-inner mb-6">
+        <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-slate-800 bg-black shadow-inner mb-6">
           <video
             ref={videoRef}
             autoPlay
@@ -566,10 +545,10 @@ export default function Receiver() {
             muted
             className="w-full h-full object-cover"
           />
-          {/* Overlay target guide & ROI indicator */}
+          {/* HUD scan viewfinder overlays */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             {lastQRBoxRef.current ? (
-              <div className="absolute border-2 border-emerald-400/80 bg-emerald-500/5 rounded-md animate-pulse pointer-events-none" 
+              <div className="absolute border-2 border-cyan-400/80 bg-cyan-400/5 rounded-md shadow-[0_0_15px_rgba(0,243,255,0.3)] pointer-events-none" 
                    style={{
                      left: `${(lastQRBoxRef.current.minX / videoRef.current?.videoWidth) * 100}%`,
                      top: `${(lastQRBoxRef.current.minY / videoRef.current?.videoHeight) * 100}%`,
@@ -578,14 +557,22 @@ export default function Receiver() {
                    }}
               />
             ) : (
-              <div className="w-48 h-48 border-2 border-dashed border-indigo-400/65 rounded-xl animate-pulse" />
+              <div className="relative w-44 h-44 border border-cyan-400/30 rounded-xl">
+                {/* Corner reticles */}
+                <div className="absolute -top-1 -left-1 w-4 h-4 border-t-2 border-l-2 border-cyan-400" />
+                <div className="absolute -top-1 -right-1 w-4 h-4 border-t-2 border-r-2 border-cyan-400" />
+                <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-2 border-l-2 border-cyan-400" />
+                <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-2 border-r-2 border-cyan-400" />
+                {/* Pulsing laser scan line */}
+                <div className="absolute left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_8px_rgba(0,243,255,0.8)] animate-bounce top-1/2" />
+              </div>
             )}
           </div>
-          <div className="absolute bottom-2 left-2 right-2 py-1 px-3 bg-black/60 rounded-md backdrop-blur-sm text-[10px] text-slate-300 flex justify-between items-center pointer-events-none">
-            <span>ROI Bounding crop active</span>
+          <div className="absolute bottom-2 left-2 right-2 py-1 px-3 bg-black/70 rounded-md backdrop-blur-sm text-[9px] text-slate-400 font-mono flex justify-between items-center pointer-events-none">
+            <span>ROI tracking locked</span>
             <span className="flex items-center gap-1">
-              <span className={`w-1.5 h-1.5 rounded-full ${isFocusLocked ? 'bg-indigo-400' : 'bg-slate-500'}`} />
-              {isFocusLocked ? 'Autofocus Locked' : 'Searching Target'}
+              <span className={`w-1.5 h-1.5 rounded-full ${isFocusLocked ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'}`} />
+              {isFocusLocked ? 'Focus Locked' : 'Autofocus Active'}
             </span>
           </div>
         </div>
@@ -594,14 +581,14 @@ export default function Receiver() {
       {/* Requesting camera permissions loaders */}
       {requestingCamera && (
         <div className="flex flex-col items-center justify-center p-12 space-y-3">
-          <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-indigo-400 font-semibold">Requesting camera permissions...</span>
+          <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+          <span className="text-xs text-cyan-400 font-semibold font-mono">Initializing camera feed...</span>
         </div>
       )}
 
       {/* Status Indicators */}
       {!completeFile && (
-        <div className="w-full text-center text-xs font-semibold px-4 py-2 bg-slate-950/40 border border-slate-800 rounded-lg mb-6 text-slate-300 font-mono">
+        <div className="w-full text-center text-[10px] font-bold px-4 py-2.5 bg-slate-950/60 border border-slate-800/60 rounded-lg mb-6 text-slate-350 font-mono uppercase tracking-wider">
           {statusText}
         </div>
       )}
@@ -609,28 +596,28 @@ export default function Receiver() {
       {/* Chunk Progressive Grid visualization */}
       {meta && !completeFile && chunks.length > 0 && (
         <div className="w-full space-y-4 mb-6">
-          <div className="flex justify-between items-center text-xs font-semibold text-slate-400">
-            <span>Progress: {Math.round((receivedCount / meta.total) * 100)}%</span>
+          <div className="flex justify-between items-center text-xs font-semibold font-mono text-slate-400">
+            <span>Sync Ratio: {Math.round((receivedCount / meta.total) * 100)}%</span>
             <span>
-              {receivedCount} of {meta.total} chunks verified
+              {receivedCount} / {meta.total} Packets
             </span>
           </div>
 
           {/* Real-time stats panel */}
-          <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-slate-400 bg-slate-950/40 px-3 py-2 rounded-lg border border-slate-800/60 shadow-inner">
-            <span>Speed: <strong className="text-indigo-400">{transferStats.speed} KB/s</strong></span>
+          <div className="flex justify-between items-center text-[10px] font-mono font-semibold text-slate-400 bg-slate-950/60 px-3 py-2.5 rounded-lg border border-slate-800/40 shadow-inner">
+            <span>Rate: <strong className="text-cyan-400">{transferStats.speed} KB/s</strong></span>
             <span>Elapsed: <strong className="text-slate-300">{transferStats.elapsed}s</strong></span>
-            <span>ETA: <strong className="text-indigo-400">{transferStats.eta}s</strong></span>
+            <span>ETA: <strong className="text-cyan-400">{transferStats.eta}s</strong></span>
           </div>
           
           {/* Box Grid Layout */}
-          <div className="grid grid-cols-10 gap-1.5 p-3 bg-slate-950/50 rounded-xl border border-slate-800/80 max-h-[120px] overflow-y-auto">
+          <div className="grid grid-cols-10 gap-1.5 p-3 bg-slate-950/50 rounded-xl border border-slate-850 max-h-[120px] overflow-y-auto">
             {chunks.map((chunk, idx) => {
-              let colorClass = 'bg-slate-800/40 border-slate-850';
+              let colorClass = 'bg-slate-900/30 border-slate-900 text-slate-650';
               if (chunk !== null) {
-                colorClass = 'bg-emerald-500/80 border-emerald-400/40 animate-pulse';
+                colorClass = 'bg-cyan-500/10 border-cyan-400/30 text-cyan-400 shadow-[0_0_10px_rgba(0,243,255,0.05)]';
               } else if (meta) {
-                colorClass = 'bg-amber-600/10 border-amber-600/30 text-amber-500/50';
+                colorClass = 'bg-rose-500/5 border-rose-500/20 text-rose-500/40';
               }
               return (
                 <div
@@ -649,9 +636,9 @@ export default function Receiver() {
             <div className="w-full flex justify-center">
               <button
                 onClick={() => setShowRequestQR(!showRequestQR)}
-                className="px-4 py-2 text-xs font-semibold text-indigo-400 bg-indigo-950/20 border border-indigo-900/40 rounded-xl transition hover:bg-indigo-950/40 hover:text-indigo-300"
+                className="px-4 py-2 text-xs font-semibold font-mono uppercase text-rose-400 bg-rose-950/20 border border-rose-900/30 hover:border-rose-400 rounded-xl transition shadow-[0_0_10px_rgba(255,0,127,0.03)]"
               >
-                {showRequestQR ? 'Hide Request QR' : 'Show Request QR (Offline ACK)'}
+                {showRequestQR ? 'Hide Request' : 'Request Recovery QR'}
               </button>
             </div>
           )}
@@ -660,24 +647,25 @@ export default function Receiver() {
 
       {/* Request QR Code Modal Overlay */}
       {showRequestQR && meta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl max-w-sm w-full flex flex-col items-center shadow-2xl relative">
-            <h3 className="text-sm font-bold text-slate-200 mb-2">Request Missing Chunks</h3>
-            <p className="text-[11px] text-slate-400 text-center mb-4 max-w-[260px]">
-              Show this QR code to the Sender camera. The sender will immediately isolate its loop sequence.
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-[#04040a] border border-violet-500/20 p-6 rounded-2xl max-w-sm w-full flex flex-col items-center shadow-2xl relative">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-rose-500 to-transparent" />
+            <h3 className="text-xs font-extrabold tracking-widest font-mono text-rose-400 mb-2 uppercase">Request packets</h3>
+            <p className="text-[10px] text-slate-400 text-center mb-4 max-w-[260px] leading-relaxed">
+              Show this QR code to the Sender camera. The sender will focus its stream loops.
             </p>
             
-            <div className="p-3 bg-white rounded-xl mb-4 border border-slate-700">
+            <div className="p-3 bg-white rounded-xl mb-4 border border-slate-700 shadow-[0_0_20px_rgba(255,0,127,0.15)]">
               <canvas ref={feedbackCanvasRef} className="w-[200px] h-[200px]" />
             </div>
 
-            <span className="text-[10px] font-mono text-indigo-400 mb-6 uppercase tracking-wider font-bold">
+            <span className="text-[10px] font-mono text-rose-400 mb-6 uppercase tracking-wider font-bold">
               {chunks.filter(c => c === null).length} chunks requested
             </span>
 
             <button
               onClick={() => setShowRequestQR(false)}
-              className="w-full py-2.5 bg-slate-950 hover:bg-slate-950/80 text-xs font-bold rounded-xl transition text-slate-300"
+              className="w-full py-2.5 bg-slate-950 hover:bg-slate-950/80 border border-slate-800 text-xs font-bold rounded-xl transition text-slate-350 font-mono uppercase"
             >
               Close
             </button>
@@ -688,33 +676,33 @@ export default function Receiver() {
       {/* File Completion Card Display */}
       {completeFile && (
         <div className="flex flex-col items-center w-full space-y-6 animate-fadeIn py-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <div className="w-16 h-16 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shadow-[0_0_20px_rgba(0,243,255,0.15)]">
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
 
           <div className="text-center">
-            <h3 className="text-lg font-bold text-slate-100 mb-1">Transfer Complete</h3>
-            <p className="text-xs text-slate-400">SHA-256 signature verified. Integrity guaranteed.</p>
+            <h3 className="text-lg font-bold text-glow-cyan text-cyan-300 mb-1 font-mono uppercase">Reassembly Verified</h3>
+            <p className="text-[11px] text-slate-400 font-mono">SHA-256 signature verified. Integrity guaranteed.</p>
           </div>
 
-          <div className="w-full p-4 bg-slate-950/50 border border-slate-800 rounded-xl space-y-2 text-xs">
+          <div className="w-full p-4 bg-slate-950/60 border border-slate-800/40 rounded-xl space-y-2 text-xs font-mono">
             <div className="flex justify-between">
-              <span className="font-semibold text-slate-400">File Name:</span>
+              <span className="text-slate-500 font-bold uppercase">Filename:</span>
               <span className="font-medium text-slate-200 truncate max-w-[200px]">{completeFile.name}</span>
             </div>
             <div className="flex justify-between">
-              <span className="font-semibold text-slate-400">File Size:</span>
-              <span className="font-medium text-slate-200">{completeFile.size} bytes</span>
+              <span className="text-slate-500 font-bold uppercase">Filesize:</span>
+              <span className="font-medium text-slate-200">{completeFile.size} Bytes</span>
             </div>
             <div className="flex justify-between">
-              <span className="font-semibold text-slate-400">Elapsed Time:</span>
+              <span className="text-slate-500 font-bold uppercase">Duration:</span>
               <span className="font-medium text-slate-200">{transferStats.elapsed}s</span>
             </div>
             <div className="flex justify-between">
-              <span className="font-semibold text-slate-400">Average Speed:</span>
-              <span className="font-medium text-indigo-400 font-bold">{transferStats.speed} KB/s</span>
+              <span className="text-slate-500 font-bold uppercase">Throughput:</span>
+              <span className="font-bold text-cyan-400">{transferStats.speed} KB/s</span>
             </div>
           </div>
 
@@ -722,16 +710,16 @@ export default function Receiver() {
             <a
               href={downloadUrl}
               download={completeFile.name}
-              className="flex-1 flex justify-center items-center gap-2 px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl transition duration-300 shadow-lg shadow-emerald-600/10"
+              className="cyber-btn flex-1 flex justify-center items-center gap-2 px-6 py-3 bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white font-semibold rounded-xl transition duration-300 shadow-lg shadow-rose-600/10 text-xs font-mono uppercase tracking-wider"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
               Download
             </a>
             <button
               onClick={handleResetScanner}
-              className="px-6 py-3 font-semibold bg-slate-950/40 border border-slate-800 hover:bg-slate-950 rounded-xl transition text-slate-300"
+              className="px-6 py-3 font-semibold bg-slate-950/45 border border-slate-800 hover:bg-slate-950 rounded-xl transition text-slate-350 font-mono text-xs uppercase"
             >
               Scan Again
             </button>
@@ -743,7 +731,7 @@ export default function Receiver() {
       {!scannerActive && !completeFile && !requestingCamera && (
         <button
           onClick={startCamera}
-          className="w-full flex items-center justify-center gap-2 py-3 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-600/30 font-semibold rounded-xl transition duration-300"
+          className="w-full flex items-center justify-center gap-2 py-3 bg-cyan-600/10 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-600/20 font-semibold rounded-xl transition duration-300 font-mono text-xs uppercase shadow-[0_0_15px_rgba(0,243,255,0.05)]"
         >
           Initialize Camera Access
         </button>
