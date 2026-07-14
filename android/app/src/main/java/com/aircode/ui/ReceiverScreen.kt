@@ -288,7 +288,9 @@ fun ReceiverScreen(
 
         // Scanning Status HUD overlay card
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(12.dp)),
             colors = CardDefaults.cardColors(containerColor = AirCodeSurface),
             shape = RoundedCornerShape(12.dp)
         ) {

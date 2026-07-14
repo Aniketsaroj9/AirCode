@@ -22,12 +22,17 @@ import com.aircode.core.QrGenerator
 import com.aircode.data.TransferSession
 import kotlinx.coroutines.delay
 
-// Premium color theme definitions matching 05-UI-SPEC.md
-val AirCodeBackground = Color(0xFF0B0C10)
-val AirCodeSurface = Color(0xFF1F2833)
-val AirCodeCyan = Color(0xFF66FCF1)
-val AirCodeGrey = Color(0xFFC5C6C7)
-val AirCodeTextSecondary = Color(0xFFA4B0BE)
+import androidx.compose.foundation.border
+
+// Premium color theme definitions matching Web holographic terminal variables
+val AirCodeBackground = Color(0xFF05070F)
+val AirCodeSurface = Color(0xFF0C1020)
+val AirCodeCyan = Color(0xFF00F5FF)
+val AirCodeViolet = Color(0xFF7B2FFF)
+val AirCodeTextSecondary = Color(0xFF4A5580)
+val AirCodeGreen = Color(0xFF00FF88)
+val AirCodeRed = Color(0xFFFF3366)
+val AirCodeBorder = Color(0xFF1A2040)
 
 /**
  * Main selection screen (Home Screen).
@@ -57,6 +62,7 @@ fun MainSelectionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(140.dp)
+                .border(1.dp, AirCodeViolet, shape = RoundedCornerShape(16.dp))
                 .clickable { onSendClick() }
                 .padding(bottom = 16.dp),
             colors = CardDefaults.cardColors(containerColor = AirCodeSurface),
@@ -87,6 +93,7 @@ fun MainSelectionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(140.dp)
+                .border(1.dp, AirCodeCyan, shape = RoundedCornerShape(16.dp))
                 .clickable { onReceiveClick() },
             colors = CardDefaults.cardColors(containerColor = AirCodeSurface),
             shape = RoundedCornerShape(16.dp)
@@ -215,6 +222,7 @@ fun SenderScreen(
         Card(
             modifier = Modifier
                 .size(340.dp)
+                .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(24.dp))
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color.Black),
             colors = CardDefaults.cardColors(containerColor = Color.Black)
@@ -268,7 +276,7 @@ fun SenderScreen(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
-                color = AirCodeCyan,
+                color = AirCodeViolet,
                 trackColor = AirCodeSurface
             )
 
@@ -297,13 +305,13 @@ fun SenderScreen(
                         }
                         isPlaying = !isPlaying
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AirCodeCyan),
+                    colors = ButtonDefaults.buttonColors(containerColor = AirCodeViolet),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
                     Text(
                         text = if (transferDone) "Restart" else if (isPlaying) "Pause" else "Start",
-                        color = AirCodeBackground,
+                        color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                 }
