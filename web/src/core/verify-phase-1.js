@@ -82,7 +82,7 @@ async function runTests() {
   
   // Try to decode uncorrupted
   try {
-    const decUncorrupted = rsDecode(rsPayload, rsParity);
+    rsDecode(rsPayload, rsParity);
     console.log("PASS: decode uncorrupted message");
   } catch (err) {
     console.error("FAIL: decode uncorrupted message:", err);

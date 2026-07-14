@@ -1,7 +1,7 @@
 import { rsEncode, rsDecode } from './reedSolomon.js';
 
 const FLAG_COMPRESSED = 0x80;
-const FLAG_ENCRYPTED  = 0x40;
+const _FLAG_ENCRYPTED  = 0x40;
 const FLAG_LAST       = 0x20;
 const FLAG_MANIFEST   = 0x10;
 
