@@ -13,8 +13,46 @@ const io = new Server(server, {
   }
 });
 
+// Support parsing JSON bodies
+app.use(express.json());
+
+// Support parsing raw binary bodies for file analysis uploads
+app.use('/api/analyze', express.raw({ type: '*/*', limit: '1mb' }));
+
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'aircode-signaling' });
+});
+
+// Proxy relay to Python magic-byte analysis microservice (D-03)
+app.post('/api/analyze', async (req, res) => {
+  try {
+    const response = await fetch('http://localhost:8000/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: req.body
+    });
+    const result = await response.json();
+    res.json(result);
+  } catch (err) {
+    console.error('Relay error to /analyze:', err.message);
+    res.status(502).json({ error: 'Python microservice unreachable' });
+  }
+});
+
+// Proxy relay to Python Reed-Solomon logs microservice (D-03)
+app.post('/api/parity', async (req, res) => {
+  try {
+    const response = await fetch('http://localhost:8000/parity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body)
+    });
+    const result = await response.json();
+    res.json(result);
+  } catch (err) {
+    console.error('Relay error to /parity:', err.message);
+    res.status(502).json({ error: 'Python microservice unreachable' });
+  }
 });
 
 io.on('connection', (socket) => {
