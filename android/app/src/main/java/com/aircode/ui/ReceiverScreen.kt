@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,8 @@ fun ReceiverScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsState()
+    
+    var isScanningActive by remember { mutableStateOf(false) }
 
     // Permission state
     var hasCameraPermission by remember {
@@ -157,10 +161,12 @@ fun ReceiverScreen(
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .build()
 
-                            imageAnalysis.setAnalyzer(
+                             imageAnalysis.setAnalyzer(
                                 cameraExecutor,
                                 QrImageAnalyzer { rawQrText ->
-                                    viewModel.onChunkCaptured(rawQrText)
+                                    if (isScanningActive) {
+                                        viewModel.onChunkCaptured(rawQrText)
+                                    }
                                 }
                             )
 
@@ -191,8 +197,8 @@ fun ReceiverScreen(
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Text(
-                        text = "Dynamic ROI Analysis Active",
-                        color = AirCodeCyan,
+                        text = if (isScanningActive) "Dynamic ROI Analysis Active" else "Scanner Standby",
+                        color = if (isScanningActive) AirCodeCyan else Color.Gray,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
@@ -344,6 +350,43 @@ fun ReceiverScreen(
                         )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Start / Pause Scanner (Cyan Accent)
+            Button(
+                onClick = { isScanningActive = !isScanningActive },
+                colors = ButtonDefaults.buttonColors(containerColor = if (isScanningActive) AirCodeRed else AirCodeCyan),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.padding(horizontal = 6.dp)
+            ) {
+                Text(
+                    text = if (isScanningActive) "Pause Scanner" else "Start Scanner",
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Reset
+            Button(
+                onClick = {
+                    viewModel.reset()
+                    isScanningActive = false
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AirCodeSurface),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .border(1.dp, AirCodeBorder, shape = RoundedCornerShape(12.dp))
+            ) {
+                Text(text = "Reset", color = Color.White)
             }
         }
     }
